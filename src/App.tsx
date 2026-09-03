@@ -212,7 +212,7 @@ function ThemeToggle() {
 
 function MobileNav() {
   const [route, setRoute] = useState<RouteState>(parseRoute)
-  const nav: Array<{ page: Page; label: string; icon: typeof LayoutDashboard }> = [{ page: 'overview', label: 'Übersicht', icon: LayoutDashboard }, { page: 'users', label: 'Konten', icon: Users }, { page: 'schools', label: 'Schulen', icon: SchoolIcon }, { page: 'uptime', label: 'Uptime', icon: HeartPulse }, { page: 'system', label: 'System', icon: Activity }]
+  const nav: Array<{ page: Page; label: string; icon: typeof LayoutDashboard }> = [{ page: 'overview', label: 'Übersicht', icon: LayoutDashboard }, { page: 'users', label: 'Konten', icon: Users }, { page: 'schools', label: 'Schulen', icon: SchoolIcon }, { page: 'uptime', label: 'Uptime', icon: HeartPulse }]
 
   useEffect(() => {
     const handler = () => setRoute(parseRoute())
@@ -489,7 +489,7 @@ function parseRoute(): RouteState {
   const parts = window.location.hash.slice(1).split('/')
   const page = parts[0] as Page
   if (page === 'user' || page === 'school') return { page, id: parts.slice(1).join('/') ? decodeURIComponent(parts.slice(1).join('/')) : undefined }
-  if (page === 'overview' || page === 'users' || page === 'schools' || page === 'uptime' || page === 'system') return { page }
+  if (page === 'overview' || page === 'users' || page === 'schools' || page === 'uptime') return { page }
   return { page: 'overview' }
 }
 
@@ -605,7 +605,7 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
     window.dispatchEvent(new PopStateEvent('popstate'))
   }
 
-  const nav: Array<{ page: Page; label: string; icon: typeof LayoutDashboard }> = [{ page: 'overview', label: 'Übersicht', icon: LayoutDashboard }, { page: 'users', label: 'Konten', icon: Users }, { page: 'schools', label: 'Schulen', icon: SchoolIcon }, { page: 'uptime', label: 'Uptime', icon: HeartPulse }, { page: 'system', label: 'System', icon: Activity }]
+  const nav: Array<{ page: Page; label: string; icon: typeof LayoutDashboard }> = [{ page: 'overview', label: 'Übersicht', icon: LayoutDashboard }, { page: 'users', label: 'Konten', icon: Users }, { page: 'schools', label: 'Schulen', icon: SchoolIcon }, { page: 'uptime', label: 'Uptime', icon: HeartPulse }]
   const activeNavPage = route.page === 'user' ? 'users' : route.page === 'school' ? 'schools' : route.page
   const pageLabel = route.page === 'user' ? 'Konto' : route.page === 'school' ? 'Schule' : nav.find((item) => item.page === route.page)?.label || 'Übersicht'
 
