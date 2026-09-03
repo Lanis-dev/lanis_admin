@@ -1,7 +1,8 @@
-import { FormEvent, useEffect, useMemo, useState } from 'react'
+import { FormEvent, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AdminUser,
   getOverview,
+  getSchools,
   getUserDetail,
   getUsers,
   login,
@@ -9,6 +10,8 @@ import {
   revealPassword,
   stepUp,
   UserDetail,
+  District,
+  School,
 } from './api'
 
 const TOKEN_KEY = 'lanis_admin_access_token'
@@ -30,18 +33,125 @@ function formatDate(value?: string | null) {
   return new Intl.DateTimeFormat('de-DE', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value))
 }
 
+function normalize(text: string) {
+  return text.toLowerCase().replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim()
+}
+
+function levenshtein(a: string, b: string) {
+  const previous = Array.from({ length: b.length + 1 }, (_, index) => index)
+  for (let row = 1; row <= a.length; row += 1) {
+    let diagonal = previous[0]
+    previous[0] = row
+    for (let column = 1; column <= b.length; column += 1) {
+      const above = previous[column]
+      previous[column] = Math.min(
+        previous[column] + 1,
+        previous[column - 1] + 1,
+        diagonal + (a[row - 1] === b[column - 1] ? 0 : 1),
+      )
+      diagonal = above
+    }
+  }
+  return previous[b.length]
+}
+
+function fuzzyScore(query: string, target: string) {
+  const q = normalize(query)
+  const t = normalize(target)
+  if (!q || !t) return 0
+  if (t.includes(q)) return q.length / t.length + 1
+  return q.split(/\s+/).reduce((total, token) => {
+    const best = t.split(/\s+/).reduce((score, word) => {
+      if (word === token) return Math.max(score, 1)
+      if (word.includes(token)) return Math.max(score, 0.7)
+      if (token.includes(word)) return Math.max(score, 0.5)
+      const distance = levenshtein(token, word)
+      return distance <= 2 && distance / Math.max(token.length, word.length) <= 0.5
+        ? Math.max(score, 0.3 * (1 - distance / Math.max(token.length, word.length)))
+        : score
+    }, 0)
+    return total + best
+  }, 0) / q.split(/\s+/).length
+}
+
+function getCookie(name: string) {
+  const match = document.cookie.match(new RegExp(`(^| )${name}=([^;]+)`))
+  return match ? decodeURIComponent(match[2]) : ''
+}
+
+function setCookie(name: string, value: string) {
+  document.cookie = `${name}=${encodeURIComponent(value)};max-age=${60 * 60 * 24 * 365};path=/;SameSite=Lax`
+}
+
 function LoginScreen({ onLogin }: { onLogin: (token: string) => void }) {
   const [schoolId, setSchoolId] = useState('')
+  const [schoolSearch, setSchoolSearch] = useState('')
+  const [allDistricts, setAllDistricts] = useState<District[]>([])
+  const [schoolResults, setSchoolResults] = useState<Array<School & { districtName?: string }>>([])
+  const [showSchoolDropdown, setShowSchoolDropdown] = useState(false)
+  const [schoolListError, setSchoolListError] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
+  const schoolInputRef = useRef<HTMLInputElement>(null)
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    const savedSchoolId = getCookie('lastAdminSchoolId')
+    const savedSchoolName = getCookie('lastAdminSchoolName')
+    const savedSchoolLocation = getCookie('lastAdminSchoolLocation')
+    if (savedSchoolId && savedSchoolName) {
+      setSchoolId(savedSchoolId)
+      setSchoolSearch(`${savedSchoolName} (${savedSchoolLocation})`.replace(' ()', ''))
+    }
+  }, [])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    void getSchools(controller.signal)
+      .then((result) => setAllDistricts(Array.isArray(result.districts) ? result.districts : []))
+      .catch((reason) => {
+        if (reason?.name !== 'AbortError') setSchoolListError('Schulliste konnte nicht geladen werden.')
+      })
+    return () => controller.abort()
+  }, [])
+
+  useEffect(() => {
+    const query = schoolSearch.trim()
+    if (query.length < 2) {
+      setSchoolResults([])
+      return
+    }
+    const timer = window.setTimeout(() => {
+      const scored = allDistricts.flatMap((district) => district.schools.map((school) => ({
+        school: { ...school, districtName: district.name },
+        score: Math.max(fuzzyScore(query, school.name), fuzzyScore(query, school.location)),
+      })))
+        .filter((entry) => entry.score > 0)
+        .sort((a, b) => b.score - a.score)
+      setSchoolResults(scored.slice(0, 50).map((entry) => entry.school))
+    }, 150)
+    return () => window.clearTimeout(timer)
+  }, [allDistricts, schoolSearch])
+
+  useEffect(() => {
+    const closeDropdown = (event: MouseEvent) => {
+      if (schoolInputRef.current && !schoolInputRef.current.contains(event.target as Node)) setShowSchoolDropdown(false)
+    }
+    document.addEventListener('mousedown', closeDropdown)
+    return () => document.removeEventListener('mousedown', closeDropdown)
+  }, [])
 
   async function submit(event: FormEvent) {
     event.preventDefault()
     setError('')
     setBusy(true)
     try {
+      if (!schoolId) {
+        setError('Bitte wähle deine Schule aus der Liste aus.')
+        return
+      }
       const result = await login(schoolId, username, password)
       onLogin(result.access_token)
     } catch (reason) {
@@ -56,17 +166,20 @@ function LoginScreen({ onLogin }: { onLogin: (token: string) => void }) {
       <div className="login-glow" />
       <section className="login-card">
         <div className="brand-mark"><span>✦</span> LANIS</div>
-        <p className="eyebrow">Private control room</p>
-        <h1>See what your backend sees.</h1>
-        <p className="login-copy">Sign in with an allowlisted Schulportal account to inspect usage, health, and individual account activity.</p>
+        <p className="eyebrow">Schulportal Hessen · Adminzugang</p>
+        <h1>Anmelden</h1>
+        <p className="login-copy">Wähle deine Schule und melde dich mit deinem allowlisteten Schulportal-Konto an.</p>
         <form onSubmit={submit} className="login-form">
-          <label>School ID<input value={schoolId} onChange={(event) => setSchoolId(event.target.value)} required autoComplete="username" /></label>
-          <label>Username<input value={username} onChange={(event) => setUsername(event.target.value)} required autoComplete="username" /></label>
-          <label>Password<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} required autoComplete="current-password" /></label>
+          <label className="school-field">Schule suchen<input ref={schoolInputRef} value={schoolSearch} onChange={(event) => { setSchoolSearch(event.target.value); setSchoolId(''); setShowSchoolDropdown(event.target.value.trim().length >= 2) }} onFocus={() => { if (schoolSearch.trim().length >= 2) setShowSchoolDropdown(true) }} placeholder="Schulname oder Ort eingeben..." required autoComplete="off" />
+            {showSchoolDropdown && <div className="school-dropdown">{schoolResults.length ? schoolResults.map((school) => <button type="button" key={`${school.id}-${school.name}`} onMouseDown={(event) => { event.preventDefault(); setSchoolId(school.id); setSchoolSearch(`${school.name} (${school.location})${school.districtName ? ` – ${school.districtName}` : ''}`); setCookie('lastAdminSchoolId', school.id); setCookie('lastAdminSchoolName', school.name); setCookie('lastAdminSchoolLocation', school.location); setShowSchoolDropdown(false) }}><strong>{school.name}</strong><span> ({school.location})</span>{school.districtName && <small>{school.districtName}</small>}</button>) : <div className="school-empty">Keine Schulen gefunden</div>}</div>}
+          </label>
+          <label>Benutzername<input value={username} onChange={(event) => setUsername(event.target.value)} required autoComplete="username" placeholder="vorname.nachname" /></label>
+          <label>Passwort<div className="password-field"><input type={showPassword ? 'text' : 'password'} value={password} onChange={(event) => setPassword(event.target.value)} required autoComplete="current-password" placeholder="Passwort eingeben" /><button type="button" className="password-toggle" onClick={() => setShowPassword((visible) => !visible)} aria-label={showPassword ? 'Passwort ausblenden' : 'Passwort anzeigen'}>{showPassword ? '◉' : '◌'}</button></div></label>
+          {schoolListError && <div className="alert error">{schoolListError}</div>}
           {error && <div className="alert error">{error}</div>}
-          <button className="primary-button" disabled={busy}>{busy ? 'Checking Schulportal…' : 'Enter control room'} <span>↗</span></button>
+          <button className="primary-button" disabled={busy || !schoolId}>{busy ? 'Anmelden…' : 'Anmelden'} <span>↗</span></button>
         </form>
-        <p className="security-note"><span>⌁</span> Credentials are sent only to the protected LANIS API.</p>
+        <p className="security-note"><span>⌁</span> Deine Zugangsdaten werden nur an die geschützte LANIS API gesendet.</p>
       </section>
     </main>
   )

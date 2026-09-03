@@ -14,6 +14,9 @@ export type AdminUser = {
   activity_state: 'active' | 'inactive' | 'dormant'
 }
 
+export type School = { id: string; name: string; location: string }
+export type District = { id: string; name: string; schools: School[] }
+
 export type Overview = {
   success: boolean
   generated_at: string
@@ -77,6 +80,10 @@ export async function login(schoolId: string, username: string, password: string
     '/admin/auth/login',
     { method: 'POST', body: JSON.stringify({ school_id: schoolId, username, password }) },
   )
+}
+
+export async function getSchools(signal?: AbortSignal) {
+  return request<{ success: boolean; districts: District[] }>('/school-list', { signal })
 }
 
 export async function getOverview(token: string, days: number) {
