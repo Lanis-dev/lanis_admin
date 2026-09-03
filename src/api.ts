@@ -97,6 +97,53 @@ export type Overview = {
   }
 }
 
+export type UptimeCheck = {
+  checked_at: string
+  url: string
+  status: 'up' | 'degraded' | 'down' | 'not_configured'
+  is_available: boolean | null
+  status_code: number | null
+  latency_ms: number | null
+  error: string | null
+  features?: UptimeFeature[]
+}
+
+export type UptimeFeature = {
+  name: 'login' | 'modules'
+  status: 'up' | 'down' | 'skipped' | 'not_configured'
+  is_available: boolean | null
+  latency_ms: number | null
+  error: string | null
+  module_count?: number | null
+  opened_count?: number | null
+}
+
+export type UptimeStatus = {
+  success: boolean
+  service: string
+  configured: boolean
+  url: string
+  generated_at: string
+  schedule: { interval_seconds: number; timeout_seconds: number }
+  current: {
+    checked_at: string | null
+    status: 'up' | 'degraded' | 'down' | 'not_configured' | 'unknown'
+    is_available: boolean | null
+    status_code: number | null
+    latency_ms: number | null
+    error: string | null
+    features?: UptimeFeature[]
+  }
+  summary: {
+    period_hours: number
+    checks: number
+    available_checks: number
+    failed_checks: number
+    uptime_percent: number | null
+  }
+  history: UptimeCheck[]
+}
+
 export type UserDetail = {
   success: boolean
   user: AdminUser
@@ -141,6 +188,14 @@ export async function getSchools(signal?: AbortSignal) {
 
 export async function getOverview(token: string, days: number) {
   return request<Overview>(`/admin/metrics/overview?days=${days}`, {}, token)
+}
+
+export async function getUptime(token: string) {
+  return request<UptimeStatus>('/admin/uptime', {}, token)
+}
+
+export async function runUptimeCheck(token: string) {
+  return request<UptimeStatus>('/admin/uptime/check', { method: 'POST' }, token)
 }
 
 export async function getSchoolMap(token: string, days: number) {

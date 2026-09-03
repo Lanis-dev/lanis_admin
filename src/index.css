@@ -76,6 +76,13 @@
   }
 }
 
+/* The sidebar only needs navigation and logout; runtime details belong on System. */
+@media (min-width: 768px) {
+  aside > .mt-auto > div:first-child {
+    display: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

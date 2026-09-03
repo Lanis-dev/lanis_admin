@@ -12,13 +12,16 @@ import {
   Copy,
   Eye,
   Globe2,
+  HeartPulse,
   LayoutDashboard,
   LogOut,
   MapPinned,
+  Moon,
   RefreshCw,
   Search,
   School as SchoolIcon,
   ShieldCheck,
+  Sun,
   Users,
 } from 'lucide-react'
 import {
@@ -28,6 +31,7 @@ import {
   getSchoolMap,
   getUserDetail,
   getUsers,
+  getUptime,
   login,
   Overview,
   revealPassword,
@@ -35,6 +39,8 @@ import {
   SchoolMap,
   SchoolUsage,
   stepUp,
+  UptimeStatus,
+  runUptimeCheck,
   UserDetail,
 } from './api'
 import { Badge } from '@/components/ui/badge'
@@ -46,7 +52,7 @@ import { Separator } from '@/components/ui/separator'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 
 const TOKEN_KEY = 'lanis_admin_access_token'
-type Page = 'overview' | 'users' | 'schools' | 'system' | 'school' | 'user'
+type Page = 'overview' | 'users' | 'schools' | 'uptime' | 'system' | 'school' | 'user'
 type RouteState = { page: Page; id?: string }
 type StepUpSession = { adminToken: string; stepUpToken: string; expiresAt: number }
 
@@ -98,9 +104,57 @@ function statusVariant(value: AdminUser['activity_state']) {
   return value === 'active' ? 'success' : value === 'inactive' ? 'warning' : 'muted'
 }
 
+function uptimeStatusLabel(value: UptimeStatus['current']['status']) {
+  return value === 'up' ? 'Erreichbar' : value === 'degraded' ? 'Beeinträchtigt' : value === 'down' ? 'Nicht erreichbar' : 'Noch nicht geprüft'
+}
+
+function uptimeStatusVariant(value: UptimeStatus['current']['status']) {
+  return value === 'up' ? 'success' : value === 'degraded' ? 'warning' : 'muted'
+}
+
+function uptimeStatusClasses(value: UptimeStatus['current']['status']) {
+  return value === 'up' ? 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300' : value === 'degraded' ? 'border-amber-200 bg-amber-50 text-amber-800 dark:bg-amber-950/30 dark:text-amber-300' : value === 'down' ? 'border-red-200 bg-red-50 text-red-800 dark:bg-red-950/30 dark:text-red-300' : 'border-surface-200 bg-surface-50 text-surface-600 dark:bg-surface-800 dark:text-surface-300'
+}
+
+function intervalLabel(seconds: number) {
+  if (seconds >= 3600) return `${Math.round(seconds / 3600)} Std.`
+  return `${Math.round(seconds / 60)} Min.`
+}
+
+const THEME_KEY = 'lanis_admin_theme'
+const THEME_EVENT = 'lanis-admin-theme-change'
+
+function readDarkMode() {
+  if (typeof window === 'undefined') return false
+  const saved = window.localStorage.getItem(THEME_KEY)
+  const dark = saved === 'dark' || (saved === null && window.matchMedia('(prefers-color-scheme: dark)').matches)
+  document.documentElement.classList.toggle('dark', dark)
+  return dark
+}
+
+function ThemeToggle() {
+  const [dark, setDark] = useState(readDarkMode)
+
+  useEffect(() => {
+    const sync = () => setDark(document.documentElement.classList.contains('dark'))
+    window.addEventListener(THEME_EVENT, sync)
+    return () => window.removeEventListener(THEME_EVENT, sync)
+  }, [])
+
+  function toggle() {
+    const next = !dark
+    document.documentElement.classList.toggle('dark', next)
+    window.localStorage.setItem(THEME_KEY, next ? 'dark' : 'light')
+    setDark(next)
+    window.dispatchEvent(new Event(THEME_EVENT))
+  }
+
+  return <button type="button" onClick={toggle} aria-label={dark ? 'Helles Design aktivieren' : 'Dunkles Design aktivieren'} className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-surface-500 transition-colors hover:bg-surface-100 hover:text-surface-800 dark:text-surface-400 dark:hover:bg-surface-800 dark:hover:text-surface-100">{dark ? <Sun size={16} /> : <Moon size={16} />}</button>
+}
+
 function MobileNav() {
   const [route, setRoute] = useState<RouteState>(parseRoute)
-  const nav: Array<{ page: Page; label: string; icon: typeof LayoutDashboard }> = [{ page: 'overview', label: 'Übersicht', icon: LayoutDashboard }, { page: 'users', label: 'Konten', icon: Users }, { page: 'schools', label: 'Schulen', icon: SchoolIcon }, { page: 'system', label: 'System', icon: Activity }]
+  const nav: Array<{ page: Page; label: string; icon: typeof LayoutDashboard }> = [{ page: 'overview', label: 'Übersicht', icon: LayoutDashboard }, { page: 'users', label: 'Konten', icon: Users }, { page: 'schools', label: 'Schulen', icon: SchoolIcon }, { page: 'uptime', label: 'Uptime', icon: HeartPulse }, { page: 'system', label: 'System', icon: Activity }]
 
   useEffect(() => {
     const handler = () => setRoute(parseRoute())
@@ -115,7 +169,7 @@ function MobileNav() {
 
 function Logo() {
   const showMobileNav = typeof window !== 'undefined' && Boolean(window.sessionStorage.getItem(TOKEN_KEY))
-  return <><div className="flex items-center gap-2.5 text-surface-900 dark:text-white"><img src="/lanis-logo.png" alt="LANIS" className="h-9 w-9 rounded-xl" /><span><strong className="block text-sm tracking-[.14em]">LANIS</strong><small className="block text-[9px] text-surface-500">Admin Portal</small></span></div>{showMobileNav && <MobileNav />}</>
+  return <><div className="flex items-center gap-2.5 text-surface-900 dark:text-white"><img src="/lanis-logo.png" alt="LANIS" className="h-9 w-9 rounded-xl" /><span><strong className="block text-sm tracking-[.14em]">LANIS</strong><small className="block text-[9px] text-surface-500">Admin Portal</small></span><span className="ml-auto"><ThemeToggle /></span></div>{showMobileNav && <MobileNav />}</>
 }
 
 function Login({ onLogin }: { onLogin: (token: string) => void }) {
@@ -150,7 +204,7 @@ function UsageChart({ overview }: { overview: Overview | null }) {
   const points = overview?.login_series || []
   const max = Math.max(...points.map((point) => point.logins), 1)
   const visible = points.slice(-14)
-  return <Card><CardHeader className="flex-row items-start justify-between space-y-0"><div><CardTitle className="text-base">Nutzung im Zeitverlauf</CardTitle><CardDescription className="mt-1">Erfolgreiche Anmeldungen pro Tag</CardDescription></div><Badge variant="secondary"><span className="mr-1.5 h-1.5 w-1.5 rounded-full bg-primary-600" />{overview?.range_days || 30} Tage</Badge></CardHeader><CardContent>{visible.length ? <div className="flex h-56 items-end gap-1.5 border-b border-surface-200 pb-7 pt-5 sm:gap-2 dark:border-surface-800">{visible.map((point, index) => <div key={point.date} className="group relative flex h-full flex-1 items-end"><div className={`w-full rounded-t-md transition-colors ${index === visible.length - 1 ? 'bg-primary-600' : 'bg-primary-200 group-hover:bg-primary-400 dark:bg-primary-900'}`} style={{ height: `${Math.max(3, (point.logins / max) * 100)}%` }} title={`${point.logins} Anmeldungen`} /><span className="absolute -bottom-6 left-1/2 -translate-x-1/2 whitespace-nowrap text-[10px] text-surface-400">{index === 0 || index === visible.length - 1 ? date(point.date) : ''}</span></div>)}</div> : <div className="flex h-56 items-center justify-center text-center text-sm text-surface-500">Noch keine Anmeldungen im gewählten Zeitraum.</div>}<div className="mt-4 flex items-center justify-between text-xs text-surface-400"><span>{number(visible.reduce((total, point) => total + point.logins, 0))} erfolgreiche Anmeldungen</span><span>Letzte Aktualisierung: {date(overview?.generated_at, true)}</span></div></CardContent></Card>
+  return <Card><CardHeader className="flex-row items-start justify-between space-y-0"><div><CardTitle className="text-base">Nutzung im Zeitverlauf</CardTitle><CardDescription className="mt-1">Erfolgreiche Anmeldungen pro Tag</CardDescription></div><Badge variant="secondary"><span className="mr-1.5 h-1.5 w-1.5 rounded-full bg-primary-600" />{overview?.range_days || 30} Tage</Badge></CardHeader><CardContent>{visible.length ? <div className="flex h-56 items-end gap-1.5 border-b border-surface-200 pb-7 pt-5 sm:gap-2 dark:border-surface-800">{visible.map((point, index) => <div key={point.date} className="group relative flex h-full min-w-0 flex-1 items-end justify-center"><div className={`w-full max-w-10 rounded-t-md transition-colors ${index === visible.length - 1 ? 'bg-primary-600' : 'bg-primary-200 group-hover:bg-primary-400 dark:bg-primary-900'}`} style={{ height: `${Math.max(3, (point.logins / max) * 100)}%` }} title={`${point.logins} Anmeldungen`} /><span className="absolute -bottom-6 left-1/2 -translate-x-1/2 whitespace-nowrap text-[10px] text-surface-400">{index === 0 || index === visible.length - 1 ? date(point.date) : ''}</span></div>)}</div> : <div className="flex h-56 items-center justify-center text-center text-sm text-surface-500">Noch keine Anmeldungen im gewählten Zeitraum.</div>}<div className="mt-4 flex items-center justify-between text-xs text-surface-400"><span>{number(visible.reduce((total, point) => total + point.logins, 0))} erfolgreiche Anmeldungen</span><span>Letzte Aktualisierung: {date(overview?.generated_at, true)}</span></div></CardContent></Card>
 }
 
 function FitSchools({ schools }: { schools: SchoolUsage[] }) {
@@ -181,6 +235,17 @@ function OverviewPage({ overview, schoolMap, onSchool }: { overview: Overview | 
   const summary = overview?.summary
   const activeSchools = schoolMap?.schools.filter((school) => school.active_users_7d > 0).length || 0
   return <div className="space-y-6"><div><p className="text-sm font-medium text-primary-600">Übersicht</p><h1 className="mt-1 text-2xl font-semibold tracking-tight text-surface-900 dark:text-surface-100">Nutzung und Systemzustand</h1><p className="mt-1 text-sm text-surface-500">Die wichtigsten Signale aus den erfolgreichen LANIS-Anmeldungen.</p></div><div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4"><Metric label="Konten insgesamt" value={number(summary?.total_users)} help={`${number(summary?.new_users_today)} neu seit gestern`} icon={Users} /><Metric label="Aktiv in 7 Tagen" value={number(summary?.active_users_7d)} help={`${number(summary?.active_users_24h)} in den letzten 24 Stunden`} icon={Activity} tone="green" /><Metric label="Aktive Schulen" value={number(activeSchools)} help={`${number(schoolMap?.summary.schools || summary?.unique_schools)} Schulen mit Konten`} icon={SchoolIcon} /><Metric label="Anmeldungen" value={number(summary?.login_count)} help={`${duration(summary?.total_active_seconds)} erfasste Aktivität`} icon={CheckCircle2} tone="amber" /></div><div className="grid gap-4 xl:grid-cols-[minmax(0,1.5fr)_minmax(300px,.7fr)]"><UsageChart overview={overview} /><Card><CardHeader><CardTitle className="text-base">Laufzeit</CardTitle><CardDescription className="mt-1">Verbindung und Hintergrundverarbeitung</CardDescription></CardHeader><CardContent className="space-y-4"><div className="flex items-center gap-3 rounded-xl bg-emerald-50 p-3 text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300"><CheckCircle2 size={18} /><div><p className="text-sm font-medium">API erreichbar</p><p className="text-xs opacity-75">{overview?.runtime.provider || 'Wird geprüft'}</p></div></div><div className="space-y-3 text-xs"><KeyValue label="Metriken erstellt" value={date(overview?.generated_at, true)} /><KeyValue label="Session-Cache" value={overview?.runtime.session_cache || '—'} />{overview?.runtime.queue && <KeyValue label="Warteschlange" value={`${overview.runtime.queue.pending_tasks} offen · ${overview.runtime.queue.active_tasks} aktiv`} />}</div></CardContent></Card></div><Card><CardHeader className="flex-row items-start justify-between space-y-0"><div><CardTitle className="flex items-center gap-2 text-base"><MapPinned size={17} className="text-primary-600" />LANIS in Hessen</CardTitle><CardDescription className="mt-1">OpenStreetMap mit vollständigen Schulnamen. Punktgröße zeigt die Kontenzahl.</CardDescription></div><Badge variant="secondary">{number(schoolMap?.summary.mapped_schools)} verortet</Badge></CardHeader><CardContent><div className="grid gap-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(250px,.65fr)]"><HessenMap schoolMap={schoolMap} onSchool={onSchool} /><div><div className="mb-2 flex items-center justify-between"><p className="text-xs font-medium text-surface-700 dark:text-surface-200">Größte Nutzung</p><Button variant="ghost" size="sm" onClick={() => onSchool('__all__')}>Alle Schulen<ChevronRight size={14} className="ml-1" /></Button></div><SchoolList schoolMap={schoolMap} onSchool={onSchool} /></div></div></CardContent></Card></div>
+}
+
+function UptimePage({ uptime, loading, checking, error, onCheck }: { uptime: UptimeStatus | null; loading: boolean; checking: boolean; error: string; onCheck: () => void }) {
+  if (!uptime) {
+    if (loading) return <div className="flex min-h-[420px] items-center justify-center text-sm text-surface-500"><RefreshCw size={16} className="mr-2 animate-spin" />Uptime-Daten werden geladen …</div>
+    return <Card><CardContent className="flex min-h-[280px] flex-col items-center justify-center gap-3 text-center"><AlertCircle size={24} className="text-red-400" /><p className="text-sm font-medium text-surface-700">{error || 'Uptime-Daten konnten nicht geladen werden.'}</p><Button variant="outline" size="sm" onClick={onCheck}>Erneut prüfen</Button></CardContent></Card>
+  }
+
+  const { current, summary, history } = uptime
+  const bars = [...history].reverse().slice(-48)
+  return <div className="space-y-6"><div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end"><div><p className="text-sm font-medium text-primary-600">Uptime</p><h1 className="mt-1 text-2xl font-semibold tracking-tight text-surface-900 dark:text-surface-100">Schulportal-Verfügbarkeit</h1><p className="mt-1 text-sm text-surface-500">Automatische, anonyme Checks des öffentlichen Schulportal-Einstiegs.</p></div><Button onClick={onCheck} disabled={checking}><RefreshCw size={15} className={`mr-2 ${checking ? 'animate-spin' : ''}`} />{checking ? 'Prüfung läuft …' : 'Jetzt prüfen'}</Button></div>{error && <div role="alert" className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700"><AlertCircle size={16} />{error}</div>}<div className={`rounded-2xl border p-5 ${uptimeStatusClasses(current.status)}`}><div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center"><div className="flex items-center gap-3"><HeartPulse size={25} /><div><div className="flex flex-wrap items-center gap-2"><h2 className="text-lg font-semibold">{uptimeStatusLabel(current.status)}</h2><Badge variant={uptimeStatusVariant(current.status)}>{current.status === 'up' ? 'HTTP OK' : current.status === 'degraded' ? 'HTTP-Antwort' : current.status === 'down' ? 'Fehler' : 'Wartet'}</Badge></div><p className="mt-1 text-xs opacity-75">{current.checked_at ? `Letzter Check ${date(current.checked_at, true)}` : 'Der erste automatische Check steht noch aus.'}</p></div></div><div className="grid grid-cols-2 gap-x-8 gap-y-2 text-right text-xs"><KeyValue label="Antwortzeit" value={current.latency_ms === null ? '—' : `${current.latency_ms} ms`} /><KeyValue label="HTTP-Status" value={current.status_code === null ? '—' : String(current.status_code)} /></div></div></div><div className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4"><Metric label="Uptime (24 Std.)" value={summary.uptime_percent === null ? '—' : `${summary.uptime_percent}%`} help={`${number(summary.available_checks)} von ${number(summary.checks)} Checks erreichbar`} icon={HeartPulse} tone="green" /><Metric label="Fehlgeschlagene Checks" value={number(summary.failed_checks)} help="In den letzten 24 Stunden" icon={AlertCircle} tone="amber" /><Metric label="Checks" value={number(summary.checks)} help={`Alle ${intervalLabel(uptime.schedule.interval_seconds)}`} icon={CheckCircle2} /><Metric label="Zeitüberschreitung" value={`${uptime.schedule.timeout_seconds} Sek.`} help="Maximale Wartezeit pro Check" icon={Activity} /></div><div className="grid gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(300px,.7fr)]"><Card><CardHeader><CardTitle className="text-base">Check-Verlauf</CardTitle><CardDescription className="mt-1">Die letzten {bars.length} Checks, von alt nach neu</CardDescription></CardHeader><CardContent>{bars.length ? <div className="flex h-16 items-end gap-1">{bars.map((check) => <div key={check.checked_at} className={`min-w-0 flex-1 rounded-sm ${check.status === 'up' ? 'bg-emerald-500' : check.status === 'degraded' ? 'bg-amber-400' : 'bg-red-500'}`} style={{ height: check.status === 'up' ? '100%' : check.status === 'degraded' ? '66%' : '30%' }} title={`${date(check.checked_at, true)} · ${uptimeStatusLabel(check.status)}${check.latency_ms === null ? '' : ` · ${check.latency_ms} ms`}`} />)}</div> : <div className="flex h-16 items-center justify-center text-sm text-surface-500">Noch keine Checks gespeichert.</div>}<div className="mt-4 flex items-center justify-between text-[11px] text-surface-400"><span>{bars.length ? date(bars[0].checked_at) : '—'}</span><span>{bars.length ? date(bars[bars.length - 1].checked_at) : '—'}</span></div></CardContent></Card><Card><CardHeader><CardTitle className="text-base">Monitor-Konfiguration</CardTitle><CardDescription className="mt-1">Die Prüfung benötigt keine Schulportal-Zugangsdaten.</CardDescription></CardHeader><CardContent className="space-y-3 text-xs"><KeyValue label="Intervall" value={intervalLabel(uptime.schedule.interval_seconds)} /><KeyValue label="Timeout" value={`${uptime.schedule.timeout_seconds} Sekunden`} /><div className="border-t border-surface-100 pt-3 dark:border-surface-800"><p className="mb-1 text-surface-500">Ziel</p><code className="block break-all rounded-lg bg-surface-50 p-2 font-mono text-[10px] text-surface-600 dark:bg-surface-800 dark:text-surface-300">{uptime.url}</code></div>{current.error && <div className="border-t border-surface-100 pt-3 text-red-600 dark:border-surface-800 dark:text-red-300"><p className="text-surface-500">Letzter Fehler</p><p className="mt-1 font-mono">{current.error}</p></div>}</CardContent></Card></div><Card><CardHeader><CardTitle className="text-base">Letzte Checks</CardTitle><CardDescription className="mt-1">Technische Details für die Fehlersuche</CardDescription></CardHeader><CardContent className="p-0">{history.length ? <Table className="min-w-[600px]"><TableHeader><TableRow><TableHead>Zeitpunkt</TableHead><TableHead>Status</TableHead><TableHead>HTTP</TableHead><TableHead>Antwortzeit</TableHead><TableHead>Fehler</TableHead></TableRow></TableHeader><TableBody>{history.slice(0, 12).map((check) => <TableRow key={`${check.checked_at}-${check.status}`}><TableCell className="text-xs text-surface-500">{date(check.checked_at, true)}</TableCell><TableCell><Badge variant={uptimeStatusVariant(check.status)}>{uptimeStatusLabel(check.status)}</Badge></TableCell><TableCell className="font-mono text-xs">{check.status_code || '—'}</TableCell><TableCell className="font-mono text-xs">{check.latency_ms === null ? '—' : `${check.latency_ms} ms`}</TableCell><TableCell className="font-mono text-xs text-surface-500">{check.error || '—'}</TableCell></TableRow>)}</TableBody></Table> : <div className="p-10 text-center text-sm text-surface-500">Noch keine Checks gespeichert.</div>}</CardContent></Card></div>
 }
 
 function KeyValue({ label, value }: { label: string; value: string }) {
@@ -304,7 +369,7 @@ function parseRoute(): RouteState {
   const parts = window.location.hash.slice(1).split('/')
   const page = parts[0] as Page
   if (page === 'user' || page === 'school') return { page, id: parts.slice(1).join('/') ? decodeURIComponent(parts.slice(1).join('/')) : undefined }
-  if (page === 'overview' || page === 'users' || page === 'schools' || page === 'system') return { page }
+  if (page === 'overview' || page === 'users' || page === 'schools' || page === 'uptime' || page === 'system') return { page }
   return { page: 'overview' }
 }
 
@@ -316,6 +381,7 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
   const [route, setRoute] = useState<RouteState>(parseRoute)
   const [days] = useState(30)
   const [overview, setOverview] = useState<Overview | null>(null)
+  const [uptime, setUptime] = useState<UptimeStatus | null>(null)
   const [schoolMap, setSchoolMap] = useState<SchoolMap | null>(null)
   const [users, setUsers] = useState<AdminUser[]>([])
   const [search, setSearch] = useState('')
@@ -326,6 +392,8 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
   const [schoolDetail, setSchoolDetail] = useState<SchoolDetail | null>(null)
   const [detailLoading, setDetailLoading] = useState(false)
   const [detailError, setDetailError] = useState('')
+  const [uptimeChecking, setUptimeChecking] = useState(false)
+  const [uptimeError, setUptimeError] = useState('')
 
   useEffect(() => {
     const handler = () => setRoute(parseRoute())
@@ -339,19 +407,54 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
     async function load() {
       setLoading(true)
       setError('')
-      const [overviewResult, mapResult, usersResult] = await Promise.allSettled([getOverview(token, days), getSchoolMap(token, days), getUsers(token, search, state)])
+      const [overviewResult, mapResult, usersResult, uptimeResult] = await Promise.allSettled([getOverview(token, days), getSchoolMap(token, days), getUsers(token, search, state), getUptime(token)])
       if (cancelled) return
-      const authError = [overviewResult, mapResult, usersResult].find((result) => result.status === 'rejected' && /401|403|admin session|unauthorized/i.test(String(result.reason)))
+      const authError = [overviewResult, mapResult, usersResult, uptimeResult].find((result) => result.status === 'rejected' && /401|403|admin session|unauthorized/i.test(String(result.reason)))
       if (authError) { onLogout(); return }
       if (overviewResult.status === 'fulfilled') setOverview(overviewResult.value)
       if (mapResult.status === 'fulfilled') setSchoolMap(mapResult.value)
       if (usersResult.status === 'fulfilled') setUsers(usersResult.value.users)
-      if (overviewResult.status === 'rejected' && mapResult.status === 'rejected' && usersResult.status === 'rejected') setError('Die Admin-Daten konnten nicht geladen werden.')
+      if (uptimeResult.status === 'fulfilled') setUptime(uptimeResult.value)
+      if (overviewResult.status === 'rejected' && mapResult.status === 'rejected' && usersResult.status === 'rejected' && uptimeResult.status === 'rejected') setError('Die Admin-Daten konnten nicht geladen werden.')
       setLoading(false)
     }
     void load()
     return () => { cancelled = true }
   }, [token, days, search, state, onLogout])
+
+  useEffect(() => {
+    let cancelled = false
+    const timer = window.setInterval(() => {
+      void getUptime(token).then((result) => {
+        if (!cancelled) {
+          setUptime(result)
+          setUptimeError('')
+        }
+      }).catch((reason) => {
+        if (!cancelled) {
+          if (/401|403|admin session|unauthorized/i.test(String(reason))) onLogout()
+          else setUptimeError(reason instanceof Error ? reason.message : 'Uptime-Daten konnten nicht aktualisiert werden.')
+        }
+      })
+    }, 60_000)
+    return () => {
+      cancelled = true
+      window.clearInterval(timer)
+    }
+  }, [token, onLogout])
+
+  async function checkUptime() {
+    setUptimeChecking(true)
+    setUptimeError('')
+    try {
+      setUptime(await runUptimeCheck(token))
+    } catch (reason) {
+      if (/401|403|admin session|unauthorized/i.test(String(reason))) onLogout()
+      else setUptimeError(reason instanceof Error ? reason.message : 'Uptime-Check konnte nicht ausgeführt werden.')
+    } finally {
+      setUptimeChecking(false)
+    }
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -382,11 +485,11 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
     window.dispatchEvent(new PopStateEvent('popstate'))
   }
 
-  const nav: Array<{ page: Page; label: string; icon: typeof LayoutDashboard }> = [{ page: 'overview', label: 'Übersicht', icon: LayoutDashboard }, { page: 'users', label: 'Konten', icon: Users }, { page: 'schools', label: 'Schulen', icon: SchoolIcon }, { page: 'system', label: 'System', icon: Activity }]
+  const nav: Array<{ page: Page; label: string; icon: typeof LayoutDashboard }> = [{ page: 'overview', label: 'Übersicht', icon: LayoutDashboard }, { page: 'users', label: 'Konten', icon: Users }, { page: 'schools', label: 'Schulen', icon: SchoolIcon }, { page: 'uptime', label: 'Uptime', icon: HeartPulse }, { page: 'system', label: 'System', icon: Activity }]
   const activeNavPage = route.page === 'user' ? 'users' : route.page === 'school' ? 'schools' : route.page
   const pageLabel = route.page === 'user' ? 'Konto' : route.page === 'school' ? 'Schule' : nav.find((item) => item.page === route.page)?.label || 'Übersicht'
 
-  return <div className="min-h-screen bg-surface-50 dark:bg-surface-950"><aside className="fixed inset-y-0 left-0 hidden w-60 border-r border-surface-200 bg-white p-4 dark:border-surface-800 dark:bg-surface-900 md:flex md:flex-col"><Logo /><Separator className="my-6" /><nav className="space-y-1">{nav.map(({ page: target, label, icon: NavIcon }) => <button key={target} className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition ${activeNavPage === target ? 'bg-primary-50 font-medium text-primary-700 dark:bg-primary-950 dark:text-primary-300' : 'text-surface-600 hover:bg-surface-50 dark:text-surface-400 dark:hover:bg-surface-800'}`} onClick={() => navigate(target)}><NavIcon size={17} />{label}</button>)}</nav><div className="mt-auto space-y-3"><div className="rounded-xl bg-emerald-50 p-3 dark:bg-emerald-950/30"><div className="flex items-center gap-2 text-xs font-medium text-emerald-700 dark:text-emerald-300"><span className="h-2 w-2 rounded-full bg-emerald-500" />API verbunden</div><p className="mt-1 pl-4 text-[10px] text-emerald-700/70 dark:text-emerald-300/70">{overview?.runtime.provider || 'Wird geprüft'}</p></div><Button variant="ghost" className="w-full justify-start" onClick={onLogout}><LogOut size={16} className="mr-2" />Abmelden</Button></div></aside><div className="md:pl-60"><header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-surface-200 bg-white/95 px-4 backdrop-blur sm:px-6 dark:border-surface-800 dark:bg-surface-900/95"><div className="flex items-center gap-3 md:hidden"><Logo /></div><div className="hidden text-sm text-surface-500 md:block">Administration <ChevronRight size={14} className="mx-1 inline" /> <span className="text-surface-800 dark:text-surface-200">{pageLabel}</span></div><div className="flex items-center gap-2"><span className="hidden items-center gap-1.5 text-xs text-surface-500 sm:flex"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />Aktuell</span><Button variant="outline" size="icon" onClick={() => window.location.reload()} aria-label="Neu laden"><RefreshCw size={15} /></Button><Button variant="outline" size="icon" className="md:hidden" onClick={onLogout} aria-label="Abmelden"><LogOut size={15} /></Button></div></header><main className="mx-auto max-w-[1440px] p-4 sm:p-6 lg:p-8">{error && <div role="alert" className="mb-5 flex items-center justify-between rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700"><span className="flex items-center gap-2"><AlertCircle size={16} />{error}</span><Button variant="ghost" size="sm" onClick={() => window.location.reload()}>Erneut versuchen</Button></div>}{route.page === 'overview' && <OverviewPage overview={overview} schoolMap={schoolMap} onSchool={(schoolId) => schoolId === '__all__' ? navigate('schools') : navigate('school', schoolId)} />}{route.page === 'users' && <UsersPage users={users} loading={loading} search={search} setSearch={setSearch} state={state} setState={setState} onUser={(user) => navigate('user', user.user_id)} />}{route.page === 'schools' && <SchoolsPage schoolMap={schoolMap} onSchool={(schoolId) => navigate('school', schoolId)} />}{route.page === 'system' && <SystemPage overview={overview} />}{route.page === 'school' && <SchoolDetailPage detail={schoolDetail} loading={detailLoading} error={detailError} onBack={() => navigate('schools')} onUser={(user) => navigate('user', user.user_id)} />}{route.page === 'user' && <UserDetailPage detail={userDetail} loading={detailLoading} error={detailError} token={token} onBack={() => navigate('users')} />}</main></div></div>
+  return <div className="min-h-screen bg-surface-50 dark:bg-surface-950"><aside className="fixed inset-y-0 left-0 hidden w-60 border-r border-surface-200 bg-white p-4 dark:border-surface-800 dark:bg-surface-900 md:flex md:flex-col"><Logo /><Separator className="my-6" /><nav className="space-y-1">{nav.map(({ page: target, label, icon: NavIcon }) => <button key={target} className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition ${activeNavPage === target ? 'bg-primary-50 font-medium text-primary-700 dark:bg-primary-950 dark:text-primary-300' : 'text-surface-600 hover:bg-surface-50 dark:text-surface-400 dark:hover:bg-surface-800'}`} onClick={() => navigate(target)}><NavIcon size={17} />{label}</button>)}</nav><div className="mt-auto space-y-3"><div className="rounded-xl bg-emerald-50 p-3 dark:bg-emerald-950/30"><div className="flex items-center gap-2 text-xs font-medium text-emerald-700 dark:text-emerald-300"><span className="h-2 w-2 rounded-full bg-emerald-500" />API verbunden</div><p className="mt-1 pl-4 text-[10px] text-emerald-700/70 dark:text-emerald-300/70">{overview?.runtime.provider || 'Wird geprüft'}</p></div><Button variant="ghost" className="w-full justify-start" onClick={onLogout}><LogOut size={16} className="mr-2" />Abmelden</Button></div></aside><div className="md:pl-60"><header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-surface-200 bg-white/95 px-4 backdrop-blur sm:px-6 dark:border-surface-800 dark:bg-surface-900/95"><div className="flex items-center gap-3 md:hidden"><Logo /></div><div className="hidden text-sm text-surface-500 md:block">Administration <ChevronRight size={14} className="mx-1 inline" /> <span className="text-surface-800 dark:text-surface-200">{pageLabel}</span></div><div className="flex items-center gap-2"><span className="hidden items-center gap-1.5 text-xs text-surface-500 sm:flex"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />Aktuell</span><Button variant="outline" size="icon" onClick={() => window.location.reload()} aria-label="Neu laden"><RefreshCw size={15} /></Button><Button variant="outline" size="icon" className="md:hidden" onClick={onLogout} aria-label="Abmelden"><LogOut size={15} /></Button></div></header><main className="mx-auto max-w-[1440px] p-4 sm:p-6 lg:p-8">{error && <div role="alert" className="mb-5 flex items-center justify-between rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700"><span className="flex items-center gap-2"><AlertCircle size={16} />{error}</span><Button variant="ghost" size="sm" onClick={() => window.location.reload()}>Erneut versuchen</Button></div>}{route.page === 'overview' && <OverviewPage overview={overview} schoolMap={schoolMap} onSchool={(schoolId) => schoolId === '__all__' ? navigate('schools') : navigate('school', schoolId)} />}{route.page === 'users' && <UsersPage users={users} loading={loading} search={search} setSearch={setSearch} state={state} setState={setState} onUser={(user) => navigate('user', user.user_id)} />}{route.page === 'schools' && <SchoolsPage schoolMap={schoolMap} onSchool={(schoolId) => schoolId === '__all__' ? navigate('schools') : navigate('school', schoolId)} />}{route.page === 'uptime' && <UptimePage uptime={uptime} loading={loading} checking={uptimeChecking} error={uptimeError} onCheck={() => void checkUptime()} />}{route.page === 'system' && <SystemPage overview={overview} />}{route.page === 'school' && <SchoolDetailPage detail={schoolDetail} loading={detailLoading} error={detailError} onBack={() => navigate('schools')} onUser={(user) => navigate('user', user.user_id)} />}{route.page === 'user' && <UserDetailPage detail={userDetail} loading={detailLoading} error={detailError} token={token} onBack={() => navigate('users')} />}</main></div></div>
 }
 
 export default function App() {
