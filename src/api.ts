@@ -17,6 +17,30 @@ export type AdminUser = {
 export type School = { id: string; name: string; location: string }
 export type District = { id: string; name: string; schools: School[] }
 
+export type SchoolUsage = {
+  school_id: string
+  name: string
+  location: string
+  district: string
+  latitude: number | null
+  longitude: number | null
+  coordinate_source: string | null
+  known_users: number
+  active_users_24h: number
+  active_users_7d: number
+  active_users_range: number
+  logins: number
+}
+
+export type SchoolMap = {
+  success: boolean
+  generated_at: string
+  range_days: number
+  coordinate_note: string
+  summary: { schools: number; mapped_schools: number; known_users: number; active_users_24h: number; active_users_7d: number }
+  schools: SchoolUsage[]
+}
+
 export type Overview = {
   success: boolean
   generated_at: string
@@ -91,6 +115,10 @@ export async function getSchools(signal?: AbortSignal) {
 
 export async function getOverview(token: string, days: number) {
   return request<Overview>(`/admin/metrics/overview?days=${days}`, {}, token)
+}
+
+export async function getSchoolMap(token: string, days: number) {
+  return request<SchoolMap>(`/admin/metrics/schools/map?days=${days}`, {}, token)
 }
 
 export async function getUsers(token: string, search = '', state = '') {

@@ -1,0 +1,55 @@
+/** @type {import('tailwindcss').Config} */
+export default {
+  darkMode: ['class'],
+  content: ['./index.html', './src/**/*.{ts,tsx}'],
+  theme: {
+    container: { center: true, padding: '1rem', screens: { '2xl': '1400px' } },
+    extend: {
+      colors: {
+        border: 'rgb(var(--color-surface-200) / <alpha-value>)',
+        input: 'rgb(var(--color-surface-200) / <alpha-value>)',
+        ring: 'rgb(var(--color-primary-500) / <alpha-value>)',
+        background: 'rgb(var(--color-surface-50) / <alpha-value>)',
+        foreground: 'rgb(var(--color-surface-900) / <alpha-value>)',
+        primary: {
+          DEFAULT: 'rgb(var(--color-primary-600) / <alpha-value>)',
+          foreground: 'rgb(255 255 255 / <alpha-value>)',
+          50: 'rgb(var(--color-primary-50) / <alpha-value>)',
+          100: 'rgb(var(--color-primary-100) / <alpha-value>)',
+          200: 'rgb(var(--color-primary-200) / <alpha-value>)',
+          300: 'rgb(var(--color-primary-300) / <alpha-value>)',
+          400: 'rgb(var(--color-primary-400) / <alpha-value>)',
+          500: 'rgb(var(--color-primary-500) / <alpha-value>)',
+          600: 'rgb(var(--color-primary-600) / <alpha-value>)',
+          700: 'rgb(var(--color-primary-700) / <alpha-value>)',
+          800: 'rgb(var(--color-primary-800) / <alpha-value>)',
+          900: 'rgb(var(--color-primary-900) / <alpha-value>)',
+          950: 'rgb(var(--color-primary-950) / <alpha-value>)',
+        },
+        surface: {
+          50: 'rgb(var(--color-surface-50) / <alpha-value>)',
+          100: 'rgb(var(--color-surface-100) / <alpha-value>)',
+          200: 'rgb(var(--color-surface-200) / <alpha-value>)',
+          300: 'rgb(var(--color-surface-300) / <alpha-value>)',
+          400: 'rgb(var(--color-surface-400) / <alpha-value>)',
+          500: 'rgb(var(--color-surface-500) / <alpha-value>)',
+          600: 'rgb(var(--color-surface-600) / <alpha-value>)',
+          700: 'rgb(var(--color-surface-700) / <alpha-value>)',
+          800: 'rgb(var(--color-surface-800) / <alpha-value>)',
+          900: 'rgb(var(--color-surface-900) / <alpha-value>)',
+          950: 'rgb(var(--color-surface-950) / <alpha-value>)',
+        },
+        destructive: { DEFAULT: '#dc2626', foreground: '#fff' },
+      },
+      fontFamily: {
+        sans: ['Outfit', 'system-ui', 'sans-serif'],
+        mono: ['JetBrains Mono', 'monospace'],
+      },
+      borderRadius: { lg: '0.75rem', md: '0.625rem', sm: '0.5rem' },
+      boxShadow: {
+        soft: '0 2px 15px -3px rgba(0,0,0,.06), 0 10px 20px -5px rgba(0,0,0,.02)',
+      },
+    },
+  },
+  plugins: [],
+}
