@@ -163,7 +163,7 @@ export async function getUserDetail(token: string, userId: string) {
 }
 
 export async function stepUp(token: string, password: string) {
-  return request<{ step_up_token: string }>(
+  return request<{ step_up_token: string; expires_in: number }>(
     '/admin/auth/step-up',
     { method: 'POST', body: JSON.stringify({ password }) },
     token,
@@ -172,6 +172,7 @@ export async function stepUp(token: string, password: string) {
 
 export async function revealPassword(adminToken: string, stepUpToken: string, userId: string) {
   const response = await fetch(`${baseUrl}/admin/users/${encodeURIComponent(userId)}/credentials/reveal`, {
+    method: 'POST',
     headers: {
       'X-Admin-Token': adminToken,
       'X-Admin-Step-Up': stepUpToken,

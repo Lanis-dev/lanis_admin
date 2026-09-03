@@ -48,6 +48,31 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 const TOKEN_KEY = 'lanis_admin_access_token'
 type Page = 'overview' | 'users' | 'schools' | 'system' | 'school' | 'user'
 type RouteState = { page: Page; id?: string }
+type StepUpSession = { adminToken: string; stepUpToken: string; expiresAt: number }
+
+let stepUpSession: StepUpSession | null = null
+
+function getStepUpToken(adminToken: string) {
+  if (!stepUpSession || stepUpSession.adminToken !== adminToken || stepUpSession.expiresAt <= Date.now()) {
+    if (stepUpSession?.adminToken === adminToken) stepUpSession = null
+    return null
+  }
+  return stepUpSession.stepUpToken
+}
+
+function rememberStepUp(adminToken: string, stepUpToken: string, expiresIn: number) {
+  const lifetimeSeconds = Number.isFinite(expiresIn) && expiresIn > 0 ? expiresIn : 300
+  stepUpSession = {
+    adminToken,
+    stepUpToken,
+    // Keep a small clock-skew buffer so an almost-expired token is never sent.
+    expiresAt: Date.now() + Math.max(0, (lifetimeSeconds * 1000) - 10_000),
+  }
+}
+
+function clearStepUpSession() {
+  stepUpSession = null
+}
 
 function number(value?: number) {
   return new Intl.NumberFormat('de-DE').format(value || 0)
@@ -192,11 +217,19 @@ function SchoolDetailPage({ detail, loading, error, onBack, onUser }: { detail: 
 }
 
 function UserDetailPage({ detail, loading, error, token, onBack }: { detail: UserDetail | null; loading: boolean; error: string; token: string; onBack: () => void }) {
-  const [showStepUp, setShowStepUp] = useState(false)
+  const [showStepUp, setShowStepUpState] = useState(false)
   const [adminPassword, setAdminPassword] = useState('')
   const [revealed, setRevealed] = useState<string | null>(null)
   const [revealError, setRevealError] = useState('')
   const [busy, setBusy] = useState(false)
+
+  function setShowStepUp(value: boolean) {
+    if (value && getStepUpToken(token)) {
+      void revealWithCachedStepUp()
+      return
+    }
+    setShowStepUpState(value)
+  }
 
   useEffect(() => {
     if (!revealed) return
@@ -204,8 +237,49 @@ function UserDetailPage({ detail, loading, error, token, onBack }: { detail: Use
     return () => window.clearTimeout(timeout)
   }, [revealed])
 
+  useEffect(() => {
+    setRevealed(null)
+    setShowStepUp(false)
+    setAdminPassword('')
+    setRevealError('')
+  }, [detail?.user.user_id])
+
   if (!detail) return <DetailPageState loading={loading} error={error} onBack={onBack} />
   const user = detail.user
+
+  async function requestReveal(stepUpToken: string) {
+    const response = await revealPassword(token, stepUpToken, user.user_id)
+    setRevealed(response.password)
+    setShowStepUp(false)
+    setAdminPassword('')
+  }
+
+  function isExpiredStepUpError(reason: unknown) {
+    return /401|403|expired|invalid|step.?up/i.test(reason instanceof Error ? reason.message : String(reason))
+  }
+
+  async function revealWithCachedStepUp() {
+    const cachedToken = getStepUpToken(token)
+    if (!cachedToken) {
+      setShowStepUp(true)
+      return
+    }
+    setBusy(true)
+    setRevealError('')
+    try {
+      await requestReveal(cachedToken)
+    } catch (reason) {
+      if (isExpiredStepUpError(reason)) {
+        clearStepUpSession()
+        setShowStepUp(true)
+        setRevealError('Die Sicherheitsbestätigung ist abgelaufen. Bitte erneut bestätigen.')
+      } else {
+        setRevealError(reason instanceof Error ? reason.message : 'Passwort konnte nicht angezeigt werden.')
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
 
   async function reveal(event: FormEvent) {
     event.preventDefault()
@@ -213,11 +287,10 @@ function UserDetailPage({ detail, loading, error, token, onBack }: { detail: Use
     setRevealError('')
     try {
       const elevated = await stepUp(token, adminPassword)
-      const response = await revealPassword(token, elevated.step_up_token, user.user_id)
-      setRevealed(response.password)
-      setShowStepUp(false)
-      setAdminPassword('')
+      rememberStepUp(token, elevated.step_up_token, elevated.expires_in)
+      await requestReveal(elevated.step_up_token)
     } catch (reason) {
+      if (isExpiredStepUpError(reason)) clearStepUpSession()
       setRevealError(reason instanceof Error ? reason.message : 'Passwort konnte nicht angezeigt werden.')
     } finally {
       setBusy(false)
@@ -319,6 +392,6 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
 export default function App() {
   const [token, setToken] = useState(() => sessionStorage.getItem(TOKEN_KEY) || '')
   const acceptToken = useCallback((value: string) => { sessionStorage.setItem(TOKEN_KEY, value); setToken(value) }, [])
-  const logout = useCallback(() => { sessionStorage.removeItem(TOKEN_KEY); setToken('') }, [])
+  const logout = useCallback(() => { sessionStorage.removeItem(TOKEN_KEY); clearStepUpSession(); setToken('') }, [])
   return token ? <Dashboard token={token} onLogout={logout} /> : <Login onLogin={acceptToken} />
 }
