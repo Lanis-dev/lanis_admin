@@ -1,4 +1,7 @@
 import { FormEvent, useEffect, useState } from 'react'
+import { latLngBounds } from 'leaflet'
+import { CircleMarker, MapContainer, Popup, TileLayer, useMap } from 'react-leaflet'
+import 'leaflet/dist/leaflet.css'
 import {
   Activity,
   AlertCircle,
@@ -16,7 +19,7 @@ import {
   Users,
   X,
 } from 'lucide-react'
-import { AdminUser, getOverview, getSchoolMap, getUserDetail, getUsers, login, Overview, revealPassword, SchoolMap, stepUp, UserDetail } from './api'
+import { AdminUser, getOverview, getSchoolMap, getUserDetail, getUsers, login, Overview, revealPassword, SchoolMap, SchoolUsage, stepUp, UserDetail } from './api'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -60,10 +63,60 @@ function UsageChart({ overview }: { overview: Overview | null }) {
   return <Card><CardHeader className="flex-row items-start justify-between space-y-0"><div><CardTitle className="text-base">Nutzung im Zeitverlauf</CardTitle><CardDescription className="mt-1">Erfolgreiche Anmeldungen pro Tag</CardDescription></div><Badge variant="secondary"><span className="mr-1.5 h-1.5 w-1.5 rounded-full bg-primary-600" />{overview?.range_days || 30} Tage</Badge></CardHeader><CardContent>{visible.length ? <div className="flex h-56 items-end gap-1.5 border-b border-surface-200 pb-7 pt-5 sm:gap-2 dark:border-surface-800">{visible.map((point, index) => <div key={point.date} className="group relative flex h-full flex-1 items-end"><div className={`w-full rounded-t-md transition-colors ${index === visible.length - 1 ? 'bg-primary-600' : 'bg-primary-200 group-hover:bg-primary-400 dark:bg-primary-900'}`} style={{ height: `${Math.max(3, (point.logins / max) * 100)}%` }} title={`${point.logins} Anmeldungen`} /><span className="absolute -bottom-6 left-1/2 -translate-x-1/2 whitespace-nowrap text-[10px] text-surface-400">{index === 0 || index === visible.length - 1 ? date(point.date) : ''}</span></div>)}</div> : <div className="flex h-56 items-center justify-center text-center text-sm text-surface-500">Noch keine Anmeldungen im gewählten Zeitraum.</div>}<div className="mt-4 flex items-center justify-between text-xs text-surface-400"><span>{number(visible.reduce((total, point) => total + point.logins, 0))} erfolgreiche Anmeldungen</span><span>Letzte Aktualisierung: {date(overview?.generated_at, true)}</span></div></CardContent></Card>
 }
 
-function hessenPoint(latitude: number, longitude: number) { const x = ((longitude - 7.6) / 2.85) * 100; const y = ((51.75 - latitude) / 2.5) * 100; return { x: Math.max(5, Math.min(95, x)), y: Math.max(5, Math.min(95, y)) } }
+function FitSchools({ schools }: { schools: SchoolUsage[] }) {
+  const map = useMap()
+
+  useEffect(() => {
+    if (!schools.length) {
+      map.setView([50.65, 8.7], 8)
+      return
+    }
+    const bounds = latLngBounds(schools.map((school) => [school.latitude!, school.longitude!] as [number, number]))
+    map.fitBounds(bounds.pad(0.18), { maxZoom: 12, animate: false })
+  }, [map, schools])
+
+  return null
+}
+
 function HessenMap({ schoolMap, onSchool }: { schoolMap: SchoolMap | null; onSchool: (schoolId: string) => void }) {
-  const mappedSchools = (schoolMap?.schools || []).filter((school) => school.latitude !== null && school.longitude !== null); const maxUsers = Math.max(...mappedSchools.map((school) => school.known_users), 1)
-  return <div className="relative overflow-hidden rounded-xl border border-surface-200 bg-primary-50/40 dark:border-surface-800 dark:bg-primary-950/20"><svg viewBox="0 0 100 100" className="h-[330px] w-full" role="img" aria-label="Karte der Schulen mit LANIS-Nutzung"><path d="M18 5 40 3l23 8 22 1 10 18-8 15 8 17-15 20-24 8-19-6-16 6-9-18L2 61l9-16L6 29Z" className="fill-white stroke-primary-200 stroke-[.7] dark:fill-surface-900 dark:stroke-primary-800" /><path d="M30 8 35 28 25 48l10 18-9 25M56 7 52 28l16 19-5 20 12 16M11 46l25 3 32-2 21 10M17 79l21-13 25 4 24-15" className="fill-none stroke-primary-100 stroke-[.45] dark:stroke-primary-900" />{mappedSchools.map((school) => { const point = hessenPoint(school.latitude!, school.longitude!); const radius = 1.7 + Math.min(4, school.known_users / maxUsers * 4); return <g key={school.school_id} className="cursor-pointer" onClick={() => onSchool(school.school_id)}><circle cx={point.x} cy={point.y} r={radius + 1.1} className="fill-primary-200/60" /><circle cx={point.x} cy={point.y} r={radius} className="fill-primary-600 stroke-white stroke-[.6] transition-all hover:fill-primary-800" /><title>{`${school.name} · ${school.known_users} Konten · ${school.active_users_7d} aktiv (7 Tage)`}</title></g> })}</svg>{!mappedSchools.length && <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-white/70 text-center dark:bg-surface-950/70"><MapPinned size={22} className="text-surface-400" /><p className="text-sm font-medium text-surface-700 dark:text-surface-200">Noch keine Kartenkoordinaten</p><p className="max-w-xs text-xs text-surface-500">Nutzungsdaten sind verfügbar, sobald Schulen im Verzeichnis verortet wurden.</p></div>}<div className="absolute bottom-3 left-3 flex items-center gap-2 rounded-lg border border-surface-200 bg-white/90 px-2.5 py-1.5 text-[11px] text-surface-600 shadow-sm dark:border-surface-700 dark:bg-surface-900/90 dark:text-surface-300"><span className="h-2 w-2 rounded-full bg-primary-600" />Pin-Größe = bekannte Konten</div></div>
+  const mappedSchools = (schoolMap?.schools || []).filter((school) => school.latitude !== null && school.longitude !== null)
+  const maxUsers = Math.max(...mappedSchools.map((school) => school.known_users), 1)
+
+  return <div className="relative overflow-hidden rounded-xl border border-surface-200 bg-surface-100 dark:border-surface-800 dark:bg-surface-800">
+    <MapContainer center={[50.65, 8.7]} zoom={8} minZoom={7} maxZoom={18} scrollWheelZoom className="h-[390px] w-full" aria-label="OpenStreetMap mit Schulen, die LANIS nutzen">
+      <TileLayer
+        attribution={'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors'}
+        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+      />
+      <FitSchools schools={mappedSchools} />
+      {mappedSchools.map((school) => {
+        const radius = 7 + Math.min(10, (school.known_users / maxUsers) * 10)
+        return <CircleMarker
+          key={school.school_id}
+          center={[school.latitude!, school.longitude!]}
+          radius={radius}
+          pathOptions={{ color: '#ffffff', weight: 2, fillColor: '#0891b2', fillOpacity: 0.9 }}
+        >
+          <Popup>
+            <div className="min-w-[220px] space-y-2 py-0.5">
+              <div>
+                <p className="text-sm font-semibold leading-snug text-surface-900">{school.name}</p>
+                <p className="mt-0.5 text-xs text-surface-500">{school.location || 'Hessen'} · Schul-ID {school.school_id}</p>
+              </div>
+              <div className="grid grid-cols-2 gap-x-4 gap-y-1 border-y border-surface-100 py-2 text-xs">
+                <span className="text-surface-500">Konten</span><strong className="text-right text-surface-800">{number(school.known_users)}</strong>
+                <span className="text-surface-500">Aktiv (7 Tage)</span><strong className="text-right text-surface-800">{number(school.active_users_7d)}</strong>
+                <span className="text-surface-500">Anmeldungen</span><strong className="text-right text-surface-800">{number(school.logins)}</strong>
+              </div>
+              <button className="text-xs font-medium text-primary-700 hover:underline" onClick={() => onSchool(school.school_id)}>Schule in der Liste öffnen →</button>
+            </div>
+          </Popup>
+        </CircleMarker>
+      })}
+    </MapContainer>
+    {!mappedSchools.length && <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 bg-white/70 text-center dark:bg-surface-950/70"><MapPinned size={22} className="text-surface-400" /><p className="text-sm font-medium text-surface-700 dark:text-surface-200">Noch keine Kartenkoordinaten</p><p className="max-w-xs text-xs text-surface-500">Nutzungsdaten sind verfügbar, sobald Schulen im Verzeichnis verortet wurden.</p></div>}
+    <div className="absolute bottom-3 left-3 z-[1000] flex items-center gap-2 rounded-lg border border-surface-200 bg-white/95 px-2.5 py-1.5 text-[11px] text-surface-600 shadow-sm dark:border-surface-700 dark:bg-surface-900/95 dark:text-surface-300"><span className="h-2 w-2 rounded-full bg-primary-600" />Punktgröße = bekannte Konten</div>
+  </div>
 }
 
 function SchoolList({ schoolMap, onSchool }: { schoolMap: SchoolMap | null; onSchool: (schoolId: string) => void }) {
@@ -73,7 +126,7 @@ function SchoolList({ schoolMap, onSchool }: { schoolMap: SchoolMap | null; onSc
 
 function OverviewPage({ overview, schoolMap, onSchool }: { overview: Overview | null; schoolMap: SchoolMap | null; onSchool: (schoolId: string) => void }) {
   const summary = overview?.summary; const activeSchools = schoolMap?.schools.filter((school) => school.active_users_7d > 0).length || 0
-  return <div className="space-y-6"><div><p className="text-sm font-medium text-primary-600">Übersicht</p><h1 className="mt-1 text-2xl font-semibold tracking-tight text-surface-900 dark:text-surface-100">Nutzung und Systemzustand</h1><p className="mt-1 text-sm text-surface-500">Die wichtigsten Signale aus den erfolgreichen LANIS-Anmeldungen.</p></div><div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"><Metric label="Konten insgesamt" value={number(summary?.total_users)} help={`${number(summary?.new_users_today)} neu seit gestern`} icon={Users} /><Metric label="Aktiv in 7 Tagen" value={number(summary?.active_users_7d)} help={`${number(summary?.active_users_24h)} in den letzten 24 Stunden`} icon={Activity} tone="green" /><Metric label="Aktive Schulen" value={number(activeSchools)} help={`${number(schoolMap?.summary.schools || summary?.unique_schools)} Schulen mit Konten`} icon={SchoolIcon} /><Metric label="Anmeldungen" value={number(summary?.login_count)} help={`${duration(summary?.total_active_seconds)} erfasste Aktivität`} icon={CheckCircle2} tone="amber" /></div><div className="grid gap-4 xl:grid-cols-[minmax(0,1.5fr)_minmax(300px,.7fr)]"><UsageChart overview={overview} /><Card><CardHeader><CardTitle className="text-base">Laufzeit</CardTitle><CardDescription className="mt-1">Verbindung und Hintergrundverarbeitung</CardDescription></CardHeader><CardContent className="space-y-4"><div className="flex items-center gap-3 rounded-xl bg-emerald-50 p-3 text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300"><CheckCircle2 size={18} /><div><p className="text-sm font-medium">API erreichbar</p><p className="text-xs opacity-75">{overview?.runtime.provider || 'Wird geprüft'}</p></div></div><div className="space-y-3 text-xs"><KeyValue label="Metriken erstellt" value={date(overview?.generated_at, true)} /><KeyValue label="Session-Cache" value={overview?.runtime.session_cache || '—'} />{overview?.runtime.queue && <KeyValue label="Warteschlange" value={`${overview.runtime.queue.pending_tasks} offen · ${overview.runtime.queue.active_tasks} aktiv`} />}</div></CardContent></Card></div><Card><CardHeader className="flex-row items-start justify-between space-y-0"><div><CardTitle className="flex items-center gap-2 text-base"><MapPinned size={17} className="text-primary-600" />LANIS in Hessen</CardTitle><CardDescription className="mt-1">Bekannte Konten nach Schule. Pin-Größe zeigt die Kontenzahl.</CardDescription></div><Badge variant="secondary">{number(schoolMap?.summary.mapped_schools)} verortet</Badge></CardHeader><CardContent><div className="grid gap-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(250px,.65fr)]"><HessenMap schoolMap={schoolMap} onSchool={onSchool} /><div><div className="mb-2 flex items-center justify-between"><p className="text-xs font-medium text-surface-700 dark:text-surface-200">Größte Nutzung</p><Button variant="ghost" size="sm" onClick={() => onSchool('__all__')}>Alle Schulen<ChevronRight size={14} className="ml-1" /></Button></div><SchoolList schoolMap={schoolMap} onSchool={onSchool} /></div></div></CardContent></Card></div>
+  return <div className="space-y-6"><div><p className="text-sm font-medium text-primary-600">Übersicht</p><h1 className="mt-1 text-2xl font-semibold tracking-tight text-surface-900 dark:text-surface-100">Nutzung und Systemzustand</h1><p className="mt-1 text-sm text-surface-500">Die wichtigsten Signale aus den erfolgreichen LANIS-Anmeldungen.</p></div><div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"><Metric label="Konten insgesamt" value={number(summary?.total_users)} help={`${number(summary?.new_users_today)} neu seit gestern`} icon={Users} /><Metric label="Aktiv in 7 Tagen" value={number(summary?.active_users_7d)} help={`${number(summary?.active_users_24h)} in den letzten 24 Stunden`} icon={Activity} tone="green" /><Metric label="Aktive Schulen" value={number(activeSchools)} help={`${number(schoolMap?.summary.schools || summary?.unique_schools)} Schulen mit Konten`} icon={SchoolIcon} /><Metric label="Anmeldungen" value={number(summary?.login_count)} help={`${duration(summary?.total_active_seconds)} erfasste Aktivität`} icon={CheckCircle2} tone="amber" /></div><div className="grid gap-4 xl:grid-cols-[minmax(0,1.5fr)_minmax(300px,.7fr)]"><UsageChart overview={overview} /><Card><CardHeader><CardTitle className="text-base">Laufzeit</CardTitle><CardDescription className="mt-1">Verbindung und Hintergrundverarbeitung</CardDescription></CardHeader><CardContent className="space-y-4"><div className="flex items-center gap-3 rounded-xl bg-emerald-50 p-3 text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300"><CheckCircle2 size={18} /><div><p className="text-sm font-medium">API erreichbar</p><p className="text-xs opacity-75">{overview?.runtime.provider || 'Wird geprüft'}</p></div></div><div className="space-y-3 text-xs"><KeyValue label="Metriken erstellt" value={date(overview?.generated_at, true)} /><KeyValue label="Session-Cache" value={overview?.runtime.session_cache || '—'} />{overview?.runtime.queue && <KeyValue label="Warteschlange" value={`${overview.runtime.queue.pending_tasks} offen · ${overview.runtime.queue.active_tasks} aktiv`} />}</div></CardContent></Card></div><Card><CardHeader className="flex-row items-start justify-between space-y-0"><div><CardTitle className="flex items-center gap-2 text-base"><MapPinned size={17} className="text-primary-600" />LANIS in Hessen</CardTitle><CardDescription className="mt-1">OpenStreetMap mit vollständigen Schulnamen. Punktgröße zeigt die Kontenzahl.</CardDescription></div><Badge variant="secondary">{number(schoolMap?.summary.mapped_schools)} verortet</Badge></CardHeader><CardContent><div className="grid gap-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(250px,.65fr)]"><HessenMap schoolMap={schoolMap} onSchool={onSchool} /><div><div className="mb-2 flex items-center justify-between"><p className="text-xs font-medium text-surface-700 dark:text-surface-200">Größte Nutzung</p><Button variant="ghost" size="sm" onClick={() => onSchool('__all__')}>Alle Schulen<ChevronRight size={14} className="ml-1" /></Button></div><SchoolList schoolMap={schoolMap} onSchool={onSchool} /></div></div></CardContent></Card></div>
 }
 
 function KeyValue({ label, value }: { label: string; value: string }) { return <div className="flex items-center justify-between gap-4"><span className="text-surface-500">{label}</span><strong className="text-right font-medium text-surface-800 dark:text-surface-200">{value}</strong></div> }
