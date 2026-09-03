@@ -64,6 +64,16 @@
   .input {
     @apply w-full rounded-xl border border-surface-200 bg-white px-3.5 py-2.5 text-sm text-surface-900 outline-none transition focus:border-primary-400 focus:ring-2 focus:ring-primary-500/25 placeholder:text-surface-400 dark:border-surface-700 dark:bg-surface-800 dark:text-surface-100;
   }
+
+  .mobile-nav {
+    padding-bottom: calc(env(safe-area-inset-bottom) + 0.5rem);
+  }
+}
+
+@media (max-width: 767px) {
+  body:has(.mobile-nav) main {
+    padding-bottom: calc(6rem + env(safe-area-inset-bottom));
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
