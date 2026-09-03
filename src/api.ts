@@ -41,6 +41,32 @@ export type SchoolMap = {
   schools: SchoolUsage[]
 }
 
+export type SchoolDetail = {
+  success: boolean
+  generated_at: string
+  school: {
+    school_id: string
+    name: string
+    location: string
+    district: string
+    latitude: number | null
+    longitude: number | null
+    coordinate_source: string | null
+  }
+  stats: {
+    known_users: number
+    active_users_24h: number
+    active_users_7d: number
+    logins: number
+    sessions: number
+    total_active_seconds: number
+    first_login: string | null
+    last_activity: string | null
+  }
+  coordinate_note: string
+  users: AdminUser[]
+}
+
 export type Overview = {
   success: boolean
   generated_at: string
@@ -121,6 +147,10 @@ export async function getSchoolMap(token: string, days: number) {
   return request<SchoolMap>(`/admin/metrics/schools/map?days=${days}`, {}, token)
 }
 
+export async function getSchoolDetail(token: string, schoolId: string) {
+  return request<SchoolDetail>(`/admin/schools/${encodeURIComponent(schoolId)}`, {}, token)
+}
+
 export async function getUsers(token: string, search = '', state = '') {
   const params = new URLSearchParams({ limit: '200' })
   if (search) params.set('search', search)
@@ -140,9 +170,12 @@ export async function stepUp(token: string, password: string) {
   )
 }
 
-export async function revealPassword(stepUpToken: string, userId: string) {
+export async function revealPassword(adminToken: string, stepUpToken: string, userId: string) {
   const response = await fetch(`${baseUrl}/admin/users/${encodeURIComponent(userId)}/credentials/reveal`, {
-    headers: { 'X-Admin-Step-Up': stepUpToken },
+    headers: {
+      'X-Admin-Token': adminToken,
+      'X-Admin-Step-Up': stepUpToken,
+    },
   })
   const body = await response.json().catch(() => ({}))
   if (!response.ok) throw new Error(body.detail || `Request failed (${response.status})`)
