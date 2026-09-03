@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useState } from 'react'
+import { FormEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { latLngBounds } from 'leaflet'
 import { CircleMarker, MapContainer, Popup, TileLayer, useMap } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
@@ -29,6 +29,7 @@ import {
   getOverview,
   getSchoolDetail,
   getSchoolMap,
+  getSchools,
   getUserDetail,
   getUsers,
   getUptime,
@@ -185,15 +186,75 @@ function Logo() {
   return <><div className="flex items-center gap-2.5 text-surface-900 dark:text-white"><img src="/lanis-logo.png" alt="LANIS" className="h-9 w-9 rounded-xl" /><span><strong className="block text-sm tracking-[.14em]">LANIS</strong><small className="block text-[9px] text-surface-500">Admin Portal</small></span><span className="ml-auto"><ThemeToggle /></span></div>{showMobileNav && <MobileNav />}</>
 }
 
+type LoginSchool = { id: string; name: string; location: string; district: string }
+
+const LAST_SCHOOL_KEY = 'lanis_admin_last_school'
+
+function schoolLabel(school: LoginSchool) {
+  return `${school.name}${school.location ? ` · ${school.location}` : ''}`
+}
+
 function Login({ onLogin }: { onLogin: (token: string) => void }) {
   const [schoolId, setSchoolId] = useState('')
+  const [schoolQuery, setSchoolQuery] = useState('')
+  const [schools, setSchools] = useState<LoginSchool[]>([])
+  const [schoolOpen, setSchoolOpen] = useState(false)
+  const [schoolLoading, setSchoolLoading] = useState(true)
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const schoolInputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(window.localStorage.getItem(LAST_SCHOOL_KEY) || 'null') as LoginSchool | null
+      if (saved?.id && saved.name) {
+        setSchoolId(saved.id)
+        setSchoolQuery(schoolLabel(saved))
+      }
+    } catch {
+      window.localStorage.removeItem(LAST_SCHOOL_KEY)
+    }
+  }, [])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    void getSchools(controller.signal).then((result) => {
+      const flattened = result.districts.flatMap((district) => district.schools.map((school) => ({ ...school, district: district.name })))
+      setSchools(flattened)
+      setSchoolLoading(false)
+    }).catch(() => {
+      if (!controller.signal.aborted) setSchoolLoading(false)
+    })
+    return () => controller.abort()
+  }, [])
+
+  const query = schoolQuery.trim().toLocaleLowerCase()
+  const schoolResults = schools.filter((school) => `${school.name} ${school.location} ${school.district} ${school.id}`.toLocaleLowerCase().includes(query)).slice(0, 50)
+
+  function selectSchool(school: LoginSchool) {
+    setSchoolId(school.id)
+    setSchoolQuery(schoolLabel(school))
+    setSchoolOpen(false)
+    window.localStorage.setItem(LAST_SCHOOL_KEY, JSON.stringify(school))
+    schoolInputRef.current?.blur()
+  }
+
+  function changeSchool(value: string) {
+    setSchoolQuery(value)
+    setSchoolId('')
+    setSchoolOpen(true)
+    if (error) setError('')
+  }
 
   async function submit(event: FormEvent) {
     event.preventDefault()
+    if (!schoolId) {
+      setSchoolOpen(true)
+      setError('Bitte wähle eine Schule aus der Liste aus.')
+      return
+    }
     setBusy(true)
     setError('')
     try {
@@ -206,7 +267,7 @@ function Login({ onLogin }: { onLogin: (token: string) => void }) {
     }
   }
 
-  return <main className="flex min-h-screen items-center justify-center bg-surface-50 px-4 dark:bg-surface-950"><Card className="w-full max-w-md"><CardHeader className="space-y-5"><Logo /><div><p className="mb-2 text-xs font-medium uppercase tracking-wider text-primary-600">Admin Zugang</p><CardTitle className="text-2xl">Admin Portal</CardTitle><CardDescription className="mt-2">Anmeldung mit deinem Schulportal-Konto.</CardDescription></div></CardHeader><CardContent><form className="space-y-4" onSubmit={submit}><label className="block text-sm font-medium text-surface-700 dark:text-surface-300">Schul-ID<Input className="mt-1.5" value={schoolId} onChange={(event) => setSchoolId(event.target.value)} placeholder="z. B. 5201" required autoComplete="organization" /></label><label className="block text-sm font-medium text-surface-700 dark:text-surface-300">Benutzername<Input className="mt-1.5" value={username} onChange={(event) => setUsername(event.target.value)} placeholder="vorname.nachname" required autoComplete="username" /></label><label className="block text-sm font-medium text-surface-700 dark:text-surface-300">Passwort<Input className="mt-1.5" type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Schulportal-Passwort" required autoComplete="current-password" /></label>{error && <div role="alert" className="flex gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700"><AlertCircle size={15} className="mt-0.5 shrink-0" />{error}</div>}<Button className="w-full" disabled={busy}>{busy ? 'Anmeldung wird geprüft …' : 'Anmelden'}</Button></form></CardContent></Card></main>
+  return <main className="flex min-h-screen items-center justify-center bg-surface-50 px-4 dark:bg-surface-950"><Card className="w-full max-w-md"><CardHeader className="space-y-5"><Logo /><div><p className="mb-2 text-xs font-medium uppercase tracking-wider text-primary-600">Admin Zugang</p><CardTitle className="text-2xl">Admin Portal</CardTitle><CardDescription className="mt-2">Anmeldung mit deinem Schulportal-Konto.</CardDescription></div></CardHeader><CardContent><form className="space-y-4" onSubmit={submit}><div className="relative"><label className="block text-sm font-medium text-surface-700 dark:text-surface-300" htmlFor="school-search">Schule suchen</label><Input ref={schoolInputRef} id="school-search" className="mt-1.5" value={schoolQuery} onChange={(event) => changeSchool(event.target.value)} onFocus={() => setSchoolOpen(true)} onBlur={() => window.setTimeout(() => setSchoolOpen(false), 120)} placeholder={schoolLoading ? 'Schulen werden geladen …' : 'Schulname oder Ort eingeben'} required autoComplete="off" />{schoolOpen && <div className="absolute inset-x-0 top-full z-20 mt-1 max-h-64 overflow-y-auto rounded-xl border border-surface-200 bg-white py-1 shadow-lg dark:border-surface-700 dark:bg-surface-900">{schoolLoading ? <p className="px-3 py-2 text-xs text-surface-500">Schulen werden geladen …</p> : schoolResults.length ? schoolResults.map((school) => <button key={school.id} type="button" className="block w-full px-3 py-2 text-left text-sm hover:bg-primary-50 dark:hover:bg-primary-950" onMouseDown={(event) => event.preventDefault()} onClick={() => selectSchool(school)}><span className="block font-medium text-surface-800 dark:text-surface-100">{school.name}</span><span className="block text-xs text-surface-500">{school.location || 'Hessen'}{school.district ? ` · ${school.district}` : ''} · {school.id}</span></button>) : <p className="px-3 py-2 text-xs text-surface-500">Keine Schule gefunden.</p>}</div>}</div><label className="block text-sm font-medium text-surface-700 dark:text-surface-300">Benutzername<Input className="mt-1.5" value={username} onChange={(event) => setUsername(event.target.value)} placeholder="vorname.nachname" required autoComplete="username" /></label><label className="block text-sm font-medium text-surface-700 dark:text-surface-300">Passwort<Input className="mt-1.5" type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Schulportal-Passwort" required autoComplete="current-password" /></label>{error && <div role="alert" className="flex gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700"><AlertCircle size={15} className="mt-0.5 shrink-0" />{error}</div>}<Button className="w-full" disabled={busy}>{busy ? 'Anmeldung wird geprüft …' : 'Anmelden'}</Button></form></CardContent></Card></main>
 }
 
 function Metric({ label, value, help, icon: Icon, tone = 'blue' }: { label: string; value: string; help: string; icon: typeof Users; tone?: 'blue' | 'green' | 'amber' }) {
