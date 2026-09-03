@@ -1,0 +1,112 @@
+export type AdminUser = {
+  user_id: string
+  school_id: string
+  username: string
+  display_name?: string | null
+  email?: string | null
+  class_name?: string | null
+  first_seen?: string | null
+  last_login?: string | null
+  last_seen?: string | null
+  login_count: number
+  session_count: number
+  total_active_seconds: number
+  activity_state: 'active' | 'inactive' | 'dormant'
+}
+
+export type Overview = {
+  success: boolean
+  generated_at: string
+  range_days: number
+  definitions: {
+    active_time: string
+    active_state: string
+  }
+  summary: {
+    total_users: number
+    unique_schools: number
+    recent_updates_24h: number
+    new_users_today: number
+    active_users_24h: number
+    active_users_7d: number
+    dormant_users: number
+    inactive_users: number
+    login_count: number
+    total_active_seconds: number
+    session_count: number
+    average_active_seconds_per_user: number
+  }
+  login_series: Array<{ date: string; logins: number; unique_users: number }>
+  runtime: {
+    provider: string
+    session_cache: string
+    queue?: { running: boolean; pending_tasks: number; active_tasks: number; completed_tasks: number }
+  }
+}
+
+export type UserDetail = {
+  success: boolean
+  user: AdminUser
+  profile: Record<string, unknown>
+  credentials: { available: boolean; created_at?: string | null; expires_at?: string | null }
+  state: {
+    preferences: Record<string, unknown>
+    notification_preferences: Record<string, unknown>
+    custom_lessons: unknown[]
+    class_links: Record<string, string>
+    push_subscription_count: number
+  }
+}
+
+const baseUrl = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '')
+
+async function request<T>(path: string, options: RequestInit = {}, token?: string): Promise<T> {
+  const headers = new Headers(options.headers)
+  headers.set('Content-Type', 'application/json')
+  if (token) headers.set('X-Admin-Token', token)
+  const response = await fetch(`${baseUrl}${path}`, { ...options, headers })
+  const body = await response.json().catch(() => ({}))
+  if (!response.ok) {
+    throw new Error(typeof body.detail === 'string' ? body.detail : `Request failed (${response.status})`)
+  }
+  return body as T
+}
+
+export async function login(schoolId: string, username: string, password: string) {
+  return request<{ access_token: string; expires_in: number; school_id: string; username: string }>(
+    '/admin/auth/login',
+    { method: 'POST', body: JSON.stringify({ school_id: schoolId, username, password }) },
+  )
+}
+
+export async function getOverview(token: string, days: number) {
+  return request<Overview>(`/admin/metrics/overview?days=${days}`, {}, token)
+}
+
+export async function getUsers(token: string, search = '', state = '') {
+  const params = new URLSearchParams({ limit: '200' })
+  if (search) params.set('search', search)
+  if (state) params.set('state', state)
+  return request<{ users: AdminUser[]; total: number }>(`/admin/users?${params}`, {}, token)
+}
+
+export async function getUserDetail(token: string, userId: string) {
+  return request<UserDetail>(`/admin/users/${encodeURIComponent(userId)}`, {}, token)
+}
+
+export async function stepUp(token: string, password: string) {
+  return request<{ step_up_token: string }>(
+    '/admin/auth/step-up',
+    { method: 'POST', body: JSON.stringify({ password }) },
+    token,
+  )
+}
+
+export async function revealPassword(stepUpToken: string, userId: string) {
+  const response = await fetch(`${baseUrl}/admin/users/${encodeURIComponent(userId)}/credentials/reveal`, {
+    headers: { 'X-Admin-Step-Up': stepUpToken },
+  })
+  const body = await response.json().catch(() => ({}))
+  if (!response.ok) throw new Error(body.detail || `Request failed (${response.status})`)
+  return body as { password: string; expires_at?: string | null }
+}
