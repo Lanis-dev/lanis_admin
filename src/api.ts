@@ -124,7 +124,7 @@ export type UptimeDaily = {
   available_checks: number
   failed_checks: number
   uptime_percent: number | null
-  status: 'up' | 'degraded' | 'down'
+  status: 'up' | 'degraded' | 'down' | 'unknown'
 }
 
 export type UptimeStatus = {
