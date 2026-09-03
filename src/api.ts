@@ -118,6 +118,15 @@ export type UptimeFeature = {
   opened_count?: number | null
 }
 
+export type UptimeDaily = {
+  day: string
+  checks: number
+  available_checks: number
+  failed_checks: number
+  uptime_percent: number | null
+  status: 'up' | 'degraded' | 'down'
+}
+
 export type UptimeStatus = {
   success: boolean
   service: string
@@ -125,6 +134,7 @@ export type UptimeStatus = {
   url: string
   generated_at: string
   schedule: { interval_seconds: number; timeout_seconds: number }
+  daily: UptimeDaily[]
   current: {
     checked_at: string | null
     status: 'up' | 'degraded' | 'down' | 'not_configured' | 'unknown'
@@ -135,6 +145,7 @@ export type UptimeStatus = {
     features?: UptimeFeature[]
   }
   summary: {
+    period_days: number
     period_hours: number
     checks: number
     available_checks: number
