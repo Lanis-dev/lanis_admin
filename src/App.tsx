@@ -135,6 +135,50 @@ function intervalLabel(seconds: number) {
   return `${Math.round(seconds / 60)} Min.`
 }
 
+function normalizeSearch(text: string) {
+  return text.toLocaleLowerCase().replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim()
+}
+
+function levenshtein(a: string, b: string) {
+  const previous = Array.from({ length: b.length + 1 }, (_, index) => index)
+  for (let i = 1; i <= a.length; i += 1) {
+    let diagonal = previous[0]
+    previous[0] = i
+    for (let j = 1; j <= b.length; j += 1) {
+      const above = previous[j]
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1
+      previous[j] = Math.min(previous[j] + 1, previous[j - 1] + 1, diagonal + cost)
+      diagonal = above
+    }
+  }
+  return previous[b.length]
+}
+
+function fuzzyScore(query: string, target: string) {
+  const normalizedQuery = normalizeSearch(query)
+  const normalizedTarget = normalizeSearch(target)
+  if (!normalizedQuery || !normalizedTarget) return 0
+  if (normalizedTarget.includes(normalizedQuery)) return normalizedQuery.length / normalizedTarget.length + 1
+  const queryTokens = normalizedQuery.split(/\s+/)
+  const targetTokens = normalizedTarget.split(/\s+/)
+  let total = 0
+  for (const queryToken of queryTokens) {
+    let best = 0
+    for (const targetToken of targetTokens) {
+      if (targetToken === queryToken) best = Math.max(best, 1)
+      else if (targetToken.includes(queryToken)) best = Math.max(best, 0.7)
+      else if (queryToken.includes(targetToken)) best = Math.max(best, 0.5)
+      else {
+        const distance = levenshtein(queryToken, targetToken)
+        const maxLength = Math.max(queryToken.length, targetToken.length)
+        if (maxLength && distance <= 2 && distance / maxLength <= 0.5) best = Math.max(best, 0.3 * (1 - distance / maxLength))
+      }
+    }
+    total += best
+  }
+  return total / queryTokens.length
+}
+
 const THEME_KEY = 'lanis_admin_theme'
 const THEME_EVENT = 'lanis-admin-theme-change'
 
@@ -230,8 +274,8 @@ function Login({ onLogin }: { onLogin: (token: string) => void }) {
     return () => controller.abort()
   }, [])
 
-  const query = schoolQuery.trim().toLocaleLowerCase()
-  const schoolResults = schools.filter((school) => `${school.name} ${school.location} ${school.district} ${school.id}`.toLocaleLowerCase().includes(query)).slice(0, 50)
+  const query = normalizeSearch(schoolQuery)
+  const schoolResults = query.length >= 2 ? schools.map((school) => ({ school, score: Math.max(fuzzyScore(query, school.name), fuzzyScore(query, school.location), fuzzyScore(query, school.district), fuzzyScore(query, school.id)) })).filter((result) => result.score > 0).sort((a, b) => b.score - a.score).slice(0, 50).map((result) => result.school) : []
 
   function selectSchool(school: LoginSchool) {
     setSchoolId(school.id)
@@ -267,7 +311,7 @@ function Login({ onLogin }: { onLogin: (token: string) => void }) {
     }
   }
 
-  return <main className="flex min-h-screen items-center justify-center bg-surface-50 px-4 dark:bg-surface-950"><Card className="w-full max-w-md"><CardHeader className="space-y-5"><Logo /><div><p className="mb-2 text-xs font-medium uppercase tracking-wider text-primary-600">Admin Zugang</p><CardTitle className="text-2xl">Admin Portal</CardTitle><CardDescription className="mt-2">Anmeldung mit deinem Schulportal-Konto.</CardDescription></div></CardHeader><CardContent><form className="space-y-4" onSubmit={submit}><div className="relative"><label className="block text-sm font-medium text-surface-700 dark:text-surface-300" htmlFor="school-search">Schule suchen</label><Input ref={schoolInputRef} id="school-search" className="mt-1.5" value={schoolQuery} onChange={(event) => changeSchool(event.target.value)} onFocus={() => setSchoolOpen(true)} onBlur={() => window.setTimeout(() => setSchoolOpen(false), 120)} placeholder={schoolLoading ? 'Schulen werden geladen …' : 'Schulname oder Ort eingeben'} required autoComplete="off" />{schoolOpen && <div className="absolute inset-x-0 top-full z-20 mt-1 max-h-64 overflow-y-auto rounded-xl border border-surface-200 bg-white py-1 shadow-lg dark:border-surface-700 dark:bg-surface-900">{schoolLoading ? <p className="px-3 py-2 text-xs text-surface-500">Schulen werden geladen …</p> : schoolResults.length ? schoolResults.map((school) => <button key={school.id} type="button" className="block w-full px-3 py-2 text-left text-sm hover:bg-primary-50 dark:hover:bg-primary-950" onMouseDown={(event) => event.preventDefault()} onClick={() => selectSchool(school)}><span className="block font-medium text-surface-800 dark:text-surface-100">{school.name}</span><span className="block text-xs text-surface-500">{school.location || 'Hessen'}{school.district ? ` · ${school.district}` : ''} · {school.id}</span></button>) : <p className="px-3 py-2 text-xs text-surface-500">Keine Schule gefunden.</p>}</div>}</div><label className="block text-sm font-medium text-surface-700 dark:text-surface-300">Benutzername<Input className="mt-1.5" value={username} onChange={(event) => setUsername(event.target.value)} placeholder="vorname.nachname" required autoComplete="username" /></label><label className="block text-sm font-medium text-surface-700 dark:text-surface-300">Passwort<Input className="mt-1.5" type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Schulportal-Passwort" required autoComplete="current-password" /></label>{error && <div role="alert" className="flex gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700"><AlertCircle size={15} className="mt-0.5 shrink-0" />{error}</div>}<Button className="w-full" disabled={busy}>{busy ? 'Anmeldung wird geprüft …' : 'Anmelden'}</Button></form></CardContent></Card></main>
+  return <main className="flex min-h-screen items-center justify-center bg-surface-50 px-4 dark:bg-surface-950"><Card className="w-full max-w-md"><CardHeader className="space-y-5"><Logo /><div><p className="mb-2 text-xs font-medium uppercase tracking-wider text-primary-600">Admin Zugang</p><CardTitle className="text-2xl">Admin Portal</CardTitle><CardDescription className="mt-2">Anmeldung mit deinem Schulportal-Konto.</CardDescription></div></CardHeader><CardContent><form className="space-y-4" onSubmit={submit}><div className="relative"><label className="block text-sm font-medium text-surface-700 dark:text-surface-300" htmlFor="school-search">Schule suchen</label><Input ref={schoolInputRef} id="school-search" className="mt-1.5" value={schoolQuery} onChange={(event) => changeSchool(event.target.value)} onFocus={() => setSchoolOpen(schoolQuery.trim().length >= 2)} onBlur={() => window.setTimeout(() => setSchoolOpen(false), 120)} placeholder={schoolLoading ? 'Schulen werden geladen …' : 'Schulname oder Ort eingeben'} required autoComplete="off" />{schoolOpen && <div className="absolute inset-x-0 top-full z-20 mt-1 max-h-64 overflow-y-auto rounded-xl border border-surface-200 bg-white py-1 shadow-lg dark:border-surface-700 dark:bg-surface-900">{schoolLoading ? <p className="px-3 py-2 text-xs text-surface-500">Schulen werden geladen …</p> : schoolQuery.trim().length < 2 ? <p className="px-3 py-2 text-xs text-surface-500">Mindestens 2 Zeichen eingeben.</p> : schoolResults.length ? schoolResults.map((school) => <button key={school.id} type="button" className="block w-full px-3 py-2 text-left text-sm hover:bg-primary-50 dark:hover:bg-primary-950" onMouseDown={(event) => event.preventDefault()} onClick={() => selectSchool(school)}><span className="block font-medium text-surface-800 dark:text-surface-100">{school.name}</span><span className="block text-xs text-surface-500">{school.location || 'Hessen'}{school.district ? ` · ${school.district}` : ''} · {school.id}</span></button>) : <p className="px-3 py-2 text-xs text-surface-500">Keine Schule gefunden.</p>}</div>}</div><label className="block text-sm font-medium text-surface-700 dark:text-surface-300">Benutzername<Input className="mt-1.5" value={username} onChange={(event) => setUsername(event.target.value)} placeholder="vorname.nachname" required autoComplete="username" /></label><label className="block text-sm font-medium text-surface-700 dark:text-surface-300">Passwort<Input className="mt-1.5" type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Schulportal-Passwort" required autoComplete="current-password" /></label>{error && <div role="alert" className="flex gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700"><AlertCircle size={15} className="mt-0.5 shrink-0" />{error}</div>}<Button className="w-full" disabled={busy}>{busy ? 'Anmeldung wird geprüft …' : 'Anmelden'}</Button></form></CardContent></Card></main>
 }
 
 function Metric({ label, value, help, icon: Icon, tone = 'blue' }: { label: string; value: string; help: string; icon: typeof Users; tone?: 'blue' | 'green' | 'amber' }) {

@@ -71,6 +71,11 @@
 }
 
 @media (max-width: 767px) {
+  header:has(.mobile-nav) {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
   body:has(.mobile-nav) main {
     padding-bottom: calc(6rem + env(safe-area-inset-bottom));
   }
