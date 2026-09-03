@@ -61,7 +61,10 @@ export type UserDetail = {
   }
 }
 
-const baseUrl = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '')
+// Vite proxies `/api` during local development, while the static Pages
+// deployment needs to call the protected backend directly.
+const defaultBaseUrl = import.meta.env.DEV ? '/api' : 'https://lanis-backend.joancode.dev'
+const baseUrl = (import.meta.env.VITE_API_BASE_URL || defaultBaseUrl).replace(/\/$/, '')
 
 async function request<T>(path: string, options: RequestInit = {}, token?: string): Promise<T> {
   const headers = new Headers(options.headers)
