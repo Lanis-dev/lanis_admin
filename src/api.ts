@@ -153,6 +153,7 @@ export type UptimeStatus = {
     uptime_percent: number | null
   }
   history: UptimeCheck[]
+  incidents: UptimeCheck[]
 }
 
 export type UserDetail = {
