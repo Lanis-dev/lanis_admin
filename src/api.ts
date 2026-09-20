@@ -89,7 +89,7 @@ export type Overview = {
     session_count: number
     average_active_seconds_per_user: number
   }
-  login_series: Array<{ date: string; logins: number; unique_users: number }>
+  login_series: Array<{ day: string; logins: number; unique_users: number }>
   runtime: {
     provider: string
     session_cache: string
