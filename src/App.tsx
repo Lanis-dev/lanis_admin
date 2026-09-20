@@ -586,25 +586,45 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
 
   useEffect(() => {
     let cancelled = false
-    async function loadAnalyticsAndAudit() {
+    async function loadAnalytics() {
       setAnalyticsLoading(true)
-      setAuditLoading(true)
       setAnalyticsError('')
-      setAuditError('')
-      const [analyticsResult, auditResult] = await Promise.allSettled([getAnalytics(token), getAudit(token)])
-      if (cancelled) return
-      const authError = [analyticsResult, auditResult].find((result) => result.status === 'rejected' && /401|403|admin session|unauthorized/i.test(String(result.reason)))
-      if (authError) { onLogout(); return }
-      if (analyticsResult.status === 'fulfilled') setAnalytics(analyticsResult.value)
-      else setAnalyticsError(analyticsResult.reason instanceof Error ? analyticsResult.reason.message : 'Analytics konnten nicht geladen werden.')
-      if (auditResult.status === 'fulfilled') { setAuditEvents(auditResult.value.events); setAuditTotal(auditResult.value.total) }
-      else setAuditError(auditResult.reason instanceof Error ? auditResult.reason.message : 'Audit-Daten konnten nicht geladen werden.')
-      setAnalyticsLoading(false)
-      setAuditLoading(false)
+      try {
+        setAnalytics(await getAnalytics(token))
+      } catch (reason) {
+        if (/401|403|admin session|unauthorized/i.test(String(reason))) onLogout()
+        else setAnalyticsError(reason instanceof Error ? reason.message : 'Analytics konnten nicht geladen werden.')
+      } finally {
+        if (!cancelled) setAnalyticsLoading(false)
+      }
     }
-    void loadAnalyticsAndAudit()
+    void loadAnalytics()
     return () => { cancelled = true }
   }, [token, onLogout])
+
+  useEffect(() => {
+    if (route.page !== 'audit') return
+    let cancelled = false
+    async function loadAudit() {
+      setAuditLoading(true)
+      setAuditError('')
+      try {
+        const result = await getAudit(token)
+        if (!cancelled) {
+          setAuditEvents(result.events)
+          setAuditTotal(result.total)
+        }
+      } catch (reason) {
+        if (cancelled) return
+        if (/401|403|admin session|unauthorized/i.test(String(reason))) onLogout()
+        else setAuditError(reason instanceof Error ? reason.message : 'Audit-Daten konnten nicht geladen werden.')
+      } finally {
+        if (!cancelled) setAuditLoading(false)
+      }
+    }
+    void loadAudit()
+    return () => { cancelled = true }
+  }, [route.page, token, onLogout])
 
   useEffect(() => {
     let cancelled = false

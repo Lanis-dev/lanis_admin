@@ -228,11 +228,24 @@ export async function getAnalytics(token: string, days = 90) {
 }
 
 export async function getAudit(token: string) {
-  return request<{ success: boolean; events: AuditEvent[]; total: number; limit: number; offset: number }>(
-    '/admin/audit?limit=200',
-    {},
-    token,
-  )
+  const limit = 200
+  const events: AuditEvent[] = []
+  let total = 0
+  let offset = 0
+
+  do {
+    const page = await request<{ success: boolean; events: AuditEvent[]; total: number; limit: number; offset: number }>(
+      `/admin/audit?limit=${limit}&offset=${offset}`,
+      {},
+      token,
+    )
+    events.push(...page.events)
+    total = page.total
+    offset += page.events.length
+    if (!page.events.length) break
+  } while (events.length < total)
+
+  return { success: true, events, total, limit, offset: 0 }
 }
 
 export async function getUptime(token: string) {
