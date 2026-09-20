@@ -97,6 +97,27 @@ export type Overview = {
   }
 }
 
+export type Analytics = {
+  success: boolean
+  generated_at: string
+  range_days: number
+  growth: Array<{ day: string; new_users: number; active_users: number; active_schools: number; logins: number }>
+  login_series: Array<{ day: string; logins: number }>
+  heatmap: Array<{ weekday: number; hour: number; events: number; unique_users: number }>
+  module_usage: Array<{ module: string; launches: number; unique_users: number }>
+  anomalies: Array<{ day: string; metric: string; value: number; baseline: number; direction: 'spike' | 'drop'; severity: 'medium' | 'high' }>
+  retention: Array<{ cohort: string; new_users: number; retention_1d: number | null; retention_7d: number | null; retention_30d: number | null }>
+  definitions: { heatmap: string; modules: string; anomalies: string; retention: string }
+}
+
+export type AuditEvent = {
+  id: number
+  occurred_at: string
+  actor_user_id: string
+  target_user_id?: string | null
+  action: string
+}
+
 export type UptimeCheck = {
   checked_at: string
   url: string
@@ -200,6 +221,18 @@ export async function getSchools(signal?: AbortSignal) {
 
 export async function getOverview(token: string, days: number) {
   return request<Overview>(`/admin/metrics/overview?days=${days}`, {}, token)
+}
+
+export async function getAnalytics(token: string, days = 90) {
+  return request<Analytics>(`/admin/metrics/analytics?days=${days}`, {}, token)
+}
+
+export async function getAudit(token: string) {
+  return request<{ success: boolean; events: AuditEvent[]; total: number; limit: number; offset: number }>(
+    '/admin/audit?limit=200',
+    {},
+    token,
+  )
 }
 
 export async function getUptime(token: string) {
