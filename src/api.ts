@@ -278,16 +278,3 @@ export async function stepUp(token: string, password: string) {
     token,
   )
 }
-
-export async function revealPassword(adminToken: string, stepUpToken: string, userId: string) {
-  const response = await fetch(`${baseUrl}/admin/users/${encodeURIComponent(userId)}/credentials/reveal`, {
-    method: 'POST',
-    headers: {
-      'X-Admin-Token': adminToken,
-      'X-Admin-Step-Up': stepUpToken,
-    },
-  })
-  const body = await response.json().catch(() => ({}))
-  if (!response.ok) throw new Error(body.detail || `Request failed (${response.status})`)
-  return body as { password: string; expires_at?: string | null }
-}

@@ -12,7 +12,6 @@ const pageSize = 200
 const actionLabels: Record<string, string> = {
   admin_login: 'Admin-Anmeldung',
   admin_step_up: 'Sicherheitsbestätigung',
-  credential_reveal: 'Passwort angezeigt',
   uptime_check: 'Uptime-Check',
   user_view: 'Konto geöffnet',
   school_view: 'Schule geöffnet',
