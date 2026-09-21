@@ -542,6 +542,7 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
   const [auditEvents, setAuditEvents] = useState<AuditEvent[]>([])
   const [auditTotal, setAuditTotal] = useState(0)
   const [auditQuery, setAuditQuery] = useState('')
+  const [auditRequestQuery, setAuditRequestQuery] = useState('')
   const [auditAction, setAuditAction] = useState('')
   const [auditOffset, setAuditOffset] = useState(0)
   const [auditLoading, setAuditLoading] = useState(true)
@@ -606,13 +607,21 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
   }, [token, onLogout])
 
   useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setAuditRequestQuery(auditQuery.trim())
+      setAuditOffset(0)
+    }, 300)
+    return () => window.clearTimeout(timer)
+  }, [auditQuery])
+
+  useEffect(() => {
     if (route.page !== 'audit') return
     let cancelled = false
     async function loadAudit() {
       setAuditLoading(true)
       setAuditError('')
       try {
-        const result = await getAudit(token, { offset: auditOffset, query: auditQuery, action: auditAction })
+        const result = await getAudit(token, { offset: auditOffset, query: auditRequestQuery, action: auditAction })
         if (!cancelled) {
           setAuditEvents(result.events)
           setAuditTotal(result.total)
@@ -627,7 +636,7 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
     }
     void loadAudit()
     return () => { cancelled = true }
-  }, [route.page, token, onLogout, auditOffset, auditQuery, auditAction])
+  }, [route.page, token, onLogout, auditOffset, auditRequestQuery, auditAction])
 
   useEffect(() => {
     let cancelled = false
