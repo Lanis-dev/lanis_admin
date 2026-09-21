@@ -6,6 +6,7 @@ import {
   Activity,
   AlertCircle,
   ArrowLeft,
+  BarChart3,
   CalendarDays,
   CheckCircle2,
   ChevronRight,
@@ -21,12 +22,17 @@ import {
   Search,
   School as SchoolIcon,
   ShieldCheck,
+  ScrollText,
   Sun,
   Users,
 } from 'lucide-react'
 import {
   AdminUser,
+  Analytics,
+  AuditEvent,
   getOverview,
+  getAnalytics,
+  getAudit,
   getSchoolDetail,
   getSchoolMap,
   getSchools,
@@ -47,6 +53,8 @@ import {
   runUptimeCheck,
   UserDetail,
 } from './api'
+import { AnalyticsPage } from './AnalyticsPage'
+import { AuditPage } from './AuditPage'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -56,7 +64,7 @@ import { Separator } from '@/components/ui/separator'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 
 const TOKEN_KEY = 'lanis_admin_access_token'
-type Page = 'overview' | 'users' | 'schools' | 'uptime' | 'system' | 'school' | 'user'
+type Page = 'overview' | 'analytics' | 'audit' | 'users' | 'schools' | 'uptime' | 'system' | 'school' | 'user'
 type RouteState = { page: Page; id?: string }
 type StepUpSession = { adminToken: string; stepUpToken: string; expiresAt: number }
 
@@ -226,7 +234,7 @@ function ThemeToggle() {
 
 function MobileNav() {
   const [route, setRoute] = useState<RouteState>(parseRoute)
-  const nav: Array<{ page: Page; label: string; icon: typeof LayoutDashboard }> = [{ page: 'overview', label: 'Übersicht', icon: LayoutDashboard }, { page: 'users', label: 'Konten', icon: Users }, { page: 'schools', label: 'Schulen', icon: SchoolIcon }, { page: 'uptime', label: 'Uptime', icon: HeartPulse }]
+  const nav: Array<{ page: Page; label: string; icon: typeof LayoutDashboard }> = [{ page: 'overview', label: 'Übersicht', icon: LayoutDashboard }, { page: 'analytics', label: 'Analytics', icon: BarChart3 }, { page: 'audit', label: 'Audit', icon: ScrollText }, { page: 'users', label: 'Konten', icon: Users }, { page: 'schools', label: 'Schulen', icon: SchoolIcon }, { page: 'uptime', label: 'Uptime', icon: HeartPulse }]
 
   useEffect(() => {
     const handler = () => setRoute(parseRoute())
@@ -516,7 +524,7 @@ function parseRoute(): RouteState {
   const parts = window.location.hash.slice(1).split('/')
   const page = parts[0] as Page
   if (page === 'user' || page === 'school') return { page, id: parts.slice(1).join('/') ? decodeURIComponent(parts.slice(1).join('/')) : undefined }
-  if (page === 'overview' || page === 'users' || page === 'schools' || page === 'uptime') return { page }
+  if (page === 'overview' || page === 'analytics' || page === 'audit' || page === 'users' || page === 'schools' || page === 'uptime') return { page }
   return { page: 'overview' }
 }
 
@@ -528,6 +536,17 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
   const [route, setRoute] = useState<RouteState>(parseRoute)
   const [days] = useState(30)
   const [overview, setOverview] = useState<Overview | null>(null)
+  const [analytics, setAnalytics] = useState<Analytics | null>(null)
+  const [analyticsLoading, setAnalyticsLoading] = useState(true)
+  const [analyticsError, setAnalyticsError] = useState('')
+  const [auditEvents, setAuditEvents] = useState<AuditEvent[]>([])
+  const [auditTotal, setAuditTotal] = useState(0)
+  const [auditQuery, setAuditQuery] = useState('')
+  const [auditRequestQuery, setAuditRequestQuery] = useState('')
+  const [auditAction, setAuditAction] = useState('')
+  const [auditOffset, setAuditOffset] = useState(0)
+  const [auditLoading, setAuditLoading] = useState(true)
+  const [auditError, setAuditError] = useState('')
   const [uptime, setUptime] = useState<UptimeStatus | null>(null)
   const [schoolMap, setSchoolMap] = useState<SchoolMap | null>(null)
   const [users, setUsers] = useState<AdminUser[]>([])
@@ -562,12 +581,62 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
       if (mapResult.status === 'fulfilled') setSchoolMap(mapResult.value)
       if (usersResult.status === 'fulfilled') setUsers(usersResult.value.users)
       if (uptimeResult.status === 'fulfilled') setUptime(uptimeResult.value)
-      if (overviewResult.status === 'rejected' && mapResult.status === 'rejected' && usersResult.status === 'rejected' && uptimeResult.status === 'rejected') setError('Die Admin-Daten konnten nicht geladen werden.')
+      if ([overviewResult, mapResult, usersResult, uptimeResult].every((result) => result.status === 'rejected')) setError('Die Admin-Daten konnten nicht geladen werden.')
       setLoading(false)
     }
     void load()
     return () => { cancelled = true }
   }, [token, days, search, state, onLogout])
+
+  useEffect(() => {
+    let cancelled = false
+    async function loadAnalytics() {
+      setAnalyticsLoading(true)
+      setAnalyticsError('')
+      try {
+        setAnalytics(await getAnalytics(token))
+      } catch (reason) {
+        if (/401|403|admin session|unauthorized/i.test(String(reason))) onLogout()
+        else setAnalyticsError(reason instanceof Error ? reason.message : 'Analytics konnten nicht geladen werden.')
+      } finally {
+        if (!cancelled) setAnalyticsLoading(false)
+      }
+    }
+    void loadAnalytics()
+    return () => { cancelled = true }
+  }, [token, onLogout])
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setAuditRequestQuery(auditQuery.trim())
+      setAuditOffset(0)
+    }, 300)
+    return () => window.clearTimeout(timer)
+  }, [auditQuery])
+
+  useEffect(() => {
+    if (route.page !== 'audit') return
+    let cancelled = false
+    async function loadAudit() {
+      setAuditLoading(true)
+      setAuditError('')
+      try {
+        const result = await getAudit(token, { offset: auditOffset, query: auditRequestQuery, action: auditAction })
+        if (!cancelled) {
+          setAuditEvents(result.events)
+          setAuditTotal(result.total)
+        }
+      } catch (reason) {
+        if (cancelled) return
+        if (/401|403|admin session|unauthorized/i.test(String(reason))) onLogout()
+        else setAuditError(reason instanceof Error ? reason.message : 'Audit-Daten konnten nicht geladen werden.')
+      } finally {
+        if (!cancelled) setAuditLoading(false)
+      }
+    }
+    void loadAudit()
+    return () => { cancelled = true }
+  }, [route.page, token, onLogout, auditOffset, auditRequestQuery, auditAction])
 
   useEffect(() => {
     let cancelled = false
@@ -632,11 +701,11 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
     window.dispatchEvent(new PopStateEvent('popstate'))
   }
 
-  const nav: Array<{ page: Page; label: string; icon: typeof LayoutDashboard }> = [{ page: 'overview', label: 'Übersicht', icon: LayoutDashboard }, { page: 'users', label: 'Konten', icon: Users }, { page: 'schools', label: 'Schulen', icon: SchoolIcon }, { page: 'uptime', label: 'Uptime', icon: HeartPulse }]
+  const nav: Array<{ page: Page; label: string; icon: typeof LayoutDashboard }> = [{ page: 'overview', label: 'Übersicht', icon: LayoutDashboard }, { page: 'analytics', label: 'Analytics', icon: BarChart3 }, { page: 'audit', label: 'Audit', icon: ScrollText }, { page: 'users', label: 'Konten', icon: Users }, { page: 'schools', label: 'Schulen', icon: SchoolIcon }, { page: 'uptime', label: 'Uptime', icon: HeartPulse }]
   const activeNavPage = route.page === 'user' ? 'users' : route.page === 'school' ? 'schools' : route.page
   const pageLabel = route.page === 'user' ? 'Konto' : route.page === 'school' ? 'Schule' : nav.find((item) => item.page === route.page)?.label || 'Übersicht'
 
-  return <div className="min-h-screen bg-surface-50 dark:bg-surface-950"><aside className="fixed inset-y-0 left-0 hidden w-60 border-r border-surface-200 bg-white p-4 dark:border-surface-800 dark:bg-surface-900 md:flex md:flex-col"><Logo /><Separator className="my-6" /><nav className="space-y-1">{nav.map(({ page: target, label, icon: NavIcon }) => <button key={target} className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition ${activeNavPage === target ? 'bg-primary-50 font-medium text-primary-700 dark:bg-primary-950 dark:text-primary-300' : 'text-surface-600 hover:bg-surface-50 dark:text-surface-400 dark:hover:bg-surface-800'}`} onClick={() => navigate(target)}><NavIcon size={17} />{label}</button>)}</nav><div className="mt-auto space-y-3"><div className="rounded-xl bg-emerald-50 p-3 dark:bg-emerald-950/30"><div className="flex items-center gap-2 text-xs font-medium text-emerald-700 dark:text-emerald-300"><span className="h-2 w-2 rounded-full bg-emerald-500" />API verbunden</div><p className="mt-1 pl-4 text-[10px] text-emerald-700/70 dark:text-emerald-300/70">{overview?.runtime.provider || 'Wird geprüft'}</p></div><Button variant="ghost" className="w-full justify-start" onClick={onLogout}><LogOut size={16} className="mr-2" />Abmelden</Button></div></aside><div className="md:pl-60"><header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-surface-200 bg-white/95 px-4 backdrop-blur sm:px-6 dark:border-surface-800 dark:bg-surface-900/95"><div className="flex items-center gap-3 md:hidden"><Logo /></div><div className="hidden text-sm text-surface-500 md:block">Administration <ChevronRight size={14} className="mx-1 inline" /> <span className="text-surface-800 dark:text-surface-200">{pageLabel}</span></div><div className="flex items-center gap-2"><span className="hidden items-center gap-1.5 text-xs text-surface-500 sm:flex"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />Aktuell</span><Button variant="outline" size="icon" onClick={() => window.location.reload()} aria-label="Neu laden"><RefreshCw size={15} /></Button><Button variant="outline" size="icon" className="md:hidden" onClick={onLogout} aria-label="Abmelden"><LogOut size={15} /></Button></div></header><main className="mx-auto max-w-[1440px] p-4 sm:p-6 lg:p-8">{error && <div role="alert" className="mb-5 flex items-center justify-between rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700"><span className="flex items-center gap-2"><AlertCircle size={16} />{error}</span><Button variant="ghost" size="sm" onClick={() => window.location.reload()}>Erneut versuchen</Button></div>}{route.page === 'overview' && <OverviewPage overview={overview} schoolMap={schoolMap} onSchool={(schoolId) => schoolId === '__all__' ? navigate('schools') : navigate('school', schoolId)} />}{route.page === 'users' && <UsersPage users={users} loading={loading} search={search} setSearch={setSearch} state={state} setState={setState} onUser={(user) => navigate('user', user.user_id)} />}{route.page === 'schools' && <SchoolsPage schoolMap={schoolMap} onSchool={(schoolId) => schoolId === '__all__' ? navigate('schools') : navigate('school', schoolId)} />}{route.page === 'uptime' && <UptimePage uptime={uptime} loading={loading} checking={uptimeChecking} error={uptimeError} onCheck={() => void checkUptime()} />}{route.page === 'system' && <SystemPage overview={overview} />}{route.page === 'school' && <SchoolDetailPage detail={schoolDetail} loading={detailLoading} error={detailError} onBack={() => navigate('schools')} onUser={(user) => navigate('user', user.user_id)} />}{route.page === 'user' && <UserDetailPage detail={userDetail} loading={detailLoading} error={detailError} token={token} onBack={() => navigate('users')} />}</main></div></div>
+  return <div className="min-h-screen bg-surface-50 dark:bg-surface-950"><aside className="fixed inset-y-0 left-0 hidden w-60 border-r border-surface-200 bg-white p-4 dark:border-surface-800 dark:bg-surface-900 md:flex md:flex-col"><Logo /><Separator className="my-6" /><nav className="space-y-1">{nav.map(({ page: target, label, icon: NavIcon }) => <button key={target} className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition ${activeNavPage === target ? 'bg-primary-50 font-medium text-primary-700 dark:bg-primary-950 dark:text-primary-300' : 'text-surface-600 hover:bg-surface-50 dark:text-surface-400 dark:hover:bg-surface-800'}`} onClick={() => navigate(target)}><NavIcon size={17} />{label}</button>)}</nav><div className="mt-auto space-y-3"><div className="rounded-xl bg-emerald-50 p-3 dark:bg-emerald-950/30"><div className="flex items-center gap-2 text-xs font-medium text-emerald-700 dark:text-emerald-300"><span className="h-2 w-2 rounded-full bg-emerald-500" />API verbunden</div><p className="mt-1 pl-4 text-[10px] text-emerald-700/70 dark:text-emerald-300/70">{overview?.runtime.provider || 'Wird geprüft'}</p></div><Button variant="ghost" className="w-full justify-start" onClick={onLogout}><LogOut size={16} className="mr-2" />Abmelden</Button></div></aside><div className="md:pl-60"><header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-surface-200 bg-white/95 px-4 backdrop-blur sm:px-6 dark:border-surface-800 dark:bg-surface-900/95"><div className="flex items-center gap-3 md:hidden"><Logo /></div><div className="hidden text-sm text-surface-500 md:block">Administration <ChevronRight size={14} className="mx-1 inline" /> <span className="text-surface-800 dark:text-surface-200">{pageLabel}</span></div><div className="flex items-center gap-2"><span className="hidden items-center gap-1.5 text-xs text-surface-500 sm:flex"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />Aktuell</span><Button variant="outline" size="icon" onClick={() => window.location.reload()} aria-label="Neu laden"><RefreshCw size={15} /></Button><Button variant="outline" size="icon" className="md:hidden" onClick={onLogout} aria-label="Abmelden"><LogOut size={15} /></Button></div></header><main className="mx-auto max-w-[1440px] p-4 sm:p-6 lg:p-8">{error && <div role="alert" className="mb-5 flex items-center justify-between rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700"><span className="flex items-center gap-2"><AlertCircle size={16} />{error}</span><Button variant="ghost" size="sm" onClick={() => window.location.reload()}>Erneut versuchen</Button></div>}{route.page === 'overview' && <OverviewPage overview={overview} schoolMap={schoolMap} onSchool={(schoolId) => schoolId === '__all__' ? navigate('schools') : navigate('school', schoolId)} />}{route.page === 'analytics' && <AnalyticsPage analytics={analytics} loading={analyticsLoading} error={analyticsError} />}{route.page === 'audit' && <AuditPage events={auditEvents} total={auditTotal} loading={auditLoading} error={auditError} query={auditQuery} action={auditAction} offset={auditOffset} onQueryChange={(value) => { setAuditQuery(value); setAuditOffset(0) }} onActionChange={(value) => { setAuditAction(value); setAuditOffset(0) }} onOffsetChange={setAuditOffset} />}{route.page === 'users' && <UsersPage users={users} loading={loading} search={search} setSearch={setSearch} state={state} setState={setState} onUser={(user) => navigate('user', user.user_id)} />}{route.page === 'schools' && <SchoolsPage schoolMap={schoolMap} onSchool={(schoolId) => schoolId === '__all__' ? navigate('schools') : navigate('school', schoolId)} />}{route.page === 'uptime' && <UptimePage uptime={uptime} loading={loading} checking={uptimeChecking} error={uptimeError} onCheck={() => void checkUptime()} />}{route.page === 'system' && <SystemPage overview={overview} />}{route.page === 'school' && <SchoolDetailPage detail={schoolDetail} loading={detailLoading} error={detailError} onBack={() => navigate('schools')} onUser={(user) => navigate('user', user.user_id)} />}{route.page === 'user' && <UserDetailPage detail={userDetail} loading={detailLoading} error={detailError} token={token} onBack={() => navigate('users')} />}</main></div></div>
 }
 
 export default function App() {
