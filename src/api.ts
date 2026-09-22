@@ -270,11 +270,3 @@ export async function getUsers(token: string, search = '', state = '') {
 export async function getUserDetail(token: string, userId: string) {
   return request<UserDetail>(`/admin/users/${encodeURIComponent(userId)}`, {}, token)
 }
-
-export async function stepUp(token: string, password: string) {
-  return request<{ step_up_token: string; expires_in: number }>(
-    '/admin/auth/step-up',
-    { method: 'POST', body: JSON.stringify({ password }) },
-    token,
-  )
-}

@@ -62,31 +62,6 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 const TOKEN_KEY = 'lanis_admin_access_token'
 type Page = 'overview' | 'analytics' | 'audit' | 'users' | 'schools' | 'uptime' | 'system' | 'school' | 'user'
 type RouteState = { page: Page; id?: string }
-type StepUpSession = { adminToken: string; stepUpToken: string; expiresAt: number }
-
-let stepUpSession: StepUpSession | null = null
-
-function getStepUpToken(adminToken: string) {
-  if (!stepUpSession || stepUpSession.adminToken !== adminToken || stepUpSession.expiresAt <= Date.now()) {
-    if (stepUpSession?.adminToken === adminToken) stepUpSession = null
-    return null
-  }
-  return stepUpSession.stepUpToken
-}
-
-function rememberStepUp(adminToken: string, stepUpToken: string, expiresIn: number) {
-  const lifetimeSeconds = Number.isFinite(expiresIn) && expiresIn > 0 ? expiresIn : 300
-  stepUpSession = {
-    adminToken,
-    stepUpToken,
-    // Keep a small clock-skew buffer so an almost-expired token is never sent.
-    expiresAt: Date.now() + Math.max(0, (lifetimeSeconds * 1000) - 10_000),
-  }
-}
-
-function clearStepUpSession() {
-  stepUpSession = null
-}
 
 function number(value?: number) {
   return new Intl.NumberFormat('de-DE').format(value || 0)
@@ -431,92 +406,6 @@ function SchoolDetailPage({ detail, loading, error, onBack, onUser }: { detail: 
   const osmUrl = school.latitude !== null && school.longitude !== null ? `https://www.openstreetmap.org/?mlat=${school.latitude}&mlon=${school.longitude}#map=17/${school.latitude}/${school.longitude}` : null
   return <div className="space-y-6"><BackButton label="Zurück zu Schulen" onClick={onBack} /><div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start"><div><p className="text-sm font-medium text-primary-600">Schule</p><h1 className="mt-1 max-w-3xl text-2xl font-semibold tracking-tight text-surface-900 dark:text-surface-100">{school.name}</h1><p className="mt-1 text-sm text-surface-500">{school.location || 'Hessen'}{school.district ? ` · ${school.district}` : ''}</p></div><Badge variant="secondary">Schul-ID {school.school_id}</Badge></div><div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4"><Metric label="Konten" value={number(stats.known_users)} help="Erfolgreich eingeloggte Nutzer" icon={Users} /><Metric label="Aktiv in 7 Tagen" value={number(stats.active_users_7d)} help={`${number(stats.active_users_24h)} heute aktiv`} icon={Activity} tone="green" /><Metric label="Anmeldungen" value={number(stats.logins)} help={`${number(stats.sessions)} erfasste Sitzungen`} icon={CheckCircle2} tone="amber" /><Metric label="Aktivzeit" value={duration(stats.total_active_seconds)} help="Gesamte gemessene Aktivität" icon={CalendarDays} /></div><div className="grid gap-4 lg:grid-cols-2"><Card><CardHeader><CardTitle className="text-base">Schulprofil</CardTitle><CardDescription>Öffentliche Angaben aus dem Schulverzeichnis</CardDescription></CardHeader><CardContent className="space-y-4"><KeyValue label="Schulname" value={school.name} /><KeyValue label="Ort" value={school.location || 'Nicht hinterlegt'} /><KeyValue label="Schulbezirk" value={school.district || 'Nicht hinterlegt'} /><KeyValue label="Erstes Konto" value={date(stats.first_login, true)} /><KeyValue label="Letzte Aktivität" value={date(stats.last_activity, true)} />{osmUrl && <a className="inline-flex items-center gap-2 text-xs font-medium text-primary-700 hover:underline" href={osmUrl} target="_blank" rel="noreferrer"><Globe2 size={14} />Auf OpenStreetMap ansehen</a>}<p className="text-[11px] text-surface-400">{detail.coordinate_note}</p></CardContent></Card><Card><CardHeader><CardTitle className="text-base">Aktivität</CardTitle><CardDescription>Aktuelle Nutzung an diesem Standort</CardDescription></CardHeader><CardContent className="space-y-4"><div><div className="mb-1.5 flex justify-between text-xs"><span className="text-surface-500">Aktiv in 7 Tagen</span><strong>{number(stats.active_users_7d)} / {number(stats.known_users)}</strong></div><div className="h-2 overflow-hidden rounded-full bg-surface-100"><div className="h-full rounded-full bg-primary-600" style={{ width: `${stats.known_users ? Math.min(100, (stats.active_users_7d / stats.known_users) * 100) : 0}%` }} /></div></div><div className="grid grid-cols-2 gap-4 border-t border-surface-100 pt-4 text-xs dark:border-surface-800"><KeyValue label="Aktiv heute" value={number(stats.active_users_24h)} /><KeyValue label="Aktiv im Zeitraum" value={number(stats.active_users_7d)} /><KeyValue label="Sitzungen" value={number(stats.sessions)} /><KeyValue label="Anmeldungen" value={number(stats.logins)} /></div></CardContent></Card></div><Card><CardHeader className="flex-row items-start justify-between space-y-0"><div><CardTitle className="text-base">Konten dieser Schule</CardTitle><CardDescription className="mt-1">Alle Nutzer mit erfolgreicher Anmeldung an dieser Schule</CardDescription></div><Badge variant="secondary">{number(users.length)} Nutzer</Badge></CardHeader><CardContent className="p-0">{users.length ? <Table className="min-w-[590px]"><TableHeader><TableRow><TableHead>Konto</TableHead><TableHead>Status</TableHead><TableHead>Letzte Aktivität</TableHead><TableHead>Anmeldungen</TableHead><TableHead /></TableRow></TableHeader><TableBody>{users.map((user) => <TableRow key={user.user_id} className="cursor-pointer" onClick={() => onUser(user)} onKeyDown={(event) => { if (event.key === 'Enter') onUser(user) }} tabIndex={0}><TableCell><div className="flex items-center gap-3"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary-50 text-xs font-semibold text-primary-700">{(user.display_name || user.username).slice(0, 1).toUpperCase()}</span><span><strong className="block text-xs font-medium text-surface-800 dark:text-surface-200">{user.display_name || user.username}</strong><small className="mt-0.5 block font-mono text-[10px] text-surface-400">{user.username}</small></span></div></TableCell><TableCell><Badge variant={statusVariant(user.activity_state)}>{statusLabel(user.activity_state)}</Badge></TableCell><TableCell className="text-xs text-surface-500">{date(user.last_seen, true)}</TableCell><TableCell className="font-mono text-xs">{number(user.login_count)}</TableCell><TableCell><ChevronRight size={15} className="text-surface-400" /></TableCell></TableRow>)}</TableBody></Table> : <div className="p-10 text-center text-sm text-surface-500">Noch keine Nutzer für diese Schule.</div>}</CardContent></Card></div>
 }
-
-/* function UserDetailPage({ detail, loading, error, token, onBack }: { detail: UserDetail | null; loading: boolean; error: string; token: string; onBack: () => void }) {
-  const [showStepUp, setShowStepUpState] = useState(false)
-  const [adminPassword, setAdminPassword] = useState('')
-  const [revealed, setRevealed] = useState<string | null>(null)
-  const [revealError, setRevealError] = useState('')
-  const [busy, setBusy] = useState(false)
-
-  function setShowStepUp(value: boolean) {
-    if (value && getStepUpToken(token)) {
-      void revealWithCachedStepUp()
-      return
-    }
-    setShowStepUpState(value)
-  }
-
-  useEffect(() => {
-    if (!revealed) return
-    const timeout = window.setTimeout(() => setRevealed(null), 30_000)
-    return () => window.clearTimeout(timeout)
-  }, [revealed])
-
-  useEffect(() => {
-    setRevealed(null)
-    setShowStepUp(false)
-    setAdminPassword('')
-    setRevealError('')
-  }, [detail?.user.user_id])
-
-  if (!detail) return <DetailPageState loading={loading} error={error} onBack={onBack} />
-  const user = detail.user
-
-  async function requestReveal(stepUpToken: string) {
-    const response = await revealPassword(token, stepUpToken, user.user_id)
-    setRevealed(response.password)
-    setShowStepUp(false)
-    setAdminPassword('')
-  }
-
-  function isExpiredStepUpError(reason: unknown) {
-    return /401|403|expired|invalid|step.?up/i.test(reason instanceof Error ? reason.message : String(reason))
-  }
-
-  async function revealWithCachedStepUp() {
-    const cachedToken = getStepUpToken(token)
-    if (!cachedToken) {
-      setShowStepUp(true)
-      return
-    }
-    setBusy(true)
-    setRevealError('')
-    try {
-      await requestReveal(cachedToken)
-    } catch (reason) {
-      if (isExpiredStepUpError(reason)) {
-        clearStepUpSession()
-        setShowStepUp(true)
-        setRevealError('Die Sicherheitsbestätigung ist abgelaufen. Bitte erneut bestätigen.')
-      } else {
-        setRevealError(reason instanceof Error ? reason.message : 'Passwort konnte nicht angezeigt werden.')
-      }
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function reveal(event: FormEvent) {
-    event.preventDefault()
-    setBusy(true)
-    setRevealError('')
-    try {
-      const elevated = await stepUp(token, adminPassword)
-      rememberStepUp(token, elevated.step_up_token, elevated.expires_in)
-      await requestReveal(elevated.step_up_token)
-    } catch (reason) {
-      if (isExpiredStepUpError(reason)) clearStepUpSession()
-      setRevealError(reason instanceof Error ? reason.message : 'Passwort konnte nicht angezeigt werden.')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return <div className="space-y-6"><BackButton label="Zurück zu Konten" onClick={onBack} /><div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start"><div className="flex items-center gap-3"><span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary-50 text-lg font-semibold text-primary-700">{(user.display_name || user.username).slice(0, 1).toUpperCase()}</span><div><p className="text-sm font-medium text-primary-600">Konto</p><h1 className="mt-1 text-2xl font-semibold tracking-tight text-surface-900 dark:text-surface-100">{user.display_name || user.username}</h1><p className="mt-1 font-mono text-xs text-surface-400">{user.school_id}:{user.username}</p></div></div><Badge variant={statusVariant(user.activity_state)}><span className="mr-1.5 h-1.5 w-1.5 rounded-full bg-current" />{statusLabel(user.activity_state)}</Badge></div><div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4"><Metric label="Anmeldungen" value={number(user.login_count)} help={`Erste: ${date(user.first_seen)}`} icon={CheckCircle2} tone="amber" /><Metric label="Sitzungen" value={number(user.session_count)} help="Erfasste Authentifizierungen" icon={Activity} tone="green" /><Metric label="Aktivzeit" value={duration(user.total_active_seconds)} help="Gemessene Nutzung" icon={CalendarDays} /><Metric label="Letzte Aktivität" value={date(user.last_seen)} help={date(user.last_seen, true)} icon={Users} /></div><div className="grid gap-4 lg:grid-cols-2"><Card><CardHeader><CardTitle className="text-base">Profil</CardTitle><CardDescription>Gespeicherte Schulportal-Informationen</CardDescription></CardHeader><CardContent className="space-y-4"><KeyValue label="Schul-ID" value={user.school_id} /><KeyValue label="Benutzername" value={user.username} /><KeyValue label="E-Mail" value={user.email || 'Nicht hinterlegt'} /><KeyValue label="Klasse" value={user.class_name || 'Nicht hinterlegt'} /><KeyValue label="Erste Anmeldung" value={date(user.first_seen, true)} /><KeyValue label="Letzte Anmeldung" value={date(user.last_login, true)} /><details className="rounded-xl border border-surface-200 dark:border-surface-700"><summary className="cursor-pointer px-3 py-2 text-xs text-surface-500">Gespeichertes Profil-JSON</summary><pre className="max-h-64 overflow-auto border-t border-surface-200 p-3 font-mono text-[10px] leading-relaxed dark:border-surface-700">{JSON.stringify(detail.profile, null, 2)}</pre></details></CardContent></Card><Card><CardHeader><CardTitle className="text-base">Gespeicherter Zustand</CardTitle><CardDescription>Persönliche Einstellungen und Abonnements</CardDescription></CardHeader><CardContent className="space-y-4"><div className="grid grid-cols-2 gap-4"><KeyValue label="Eigene Stunden" value={number(detail.state.custom_lessons.length)} /><KeyValue label="Klassenlinks" value={number(Object.keys(detail.state.class_links).length)} /><KeyValue label="Push-Abos" value={number(detail.state.push_subscription_count)} /><KeyValue label="Benachrichtigungen" value={detail.state.notification_preferences.enabled ? 'Aktiv' : 'Aus'} /></div><Separator /><div className="text-xs text-surface-500"><p>Präferenzen gespeichert</p><pre className="mt-2 max-h-40 overflow-auto rounded-lg bg-surface-50 p-3 font-mono text-[10px] dark:bg-surface-800">{JSON.stringify(detail.state.preferences, null, 2)}</pre></div></CardContent></Card></div><Card><CardHeader><div className="flex items-center justify-between"><div><CardTitle className="text-base">Gespeichertes Passwort</CardTitle><CardDescription className="mt-1">Nur das aktuell gespeicherte Sitzungs-Passwort</CardDescription></div><Badge variant={detail.credentials.available ? 'success' : 'muted'}>{detail.credentials.available ? 'Verfügbar' : 'Nicht gespeichert'}</Badge></div></CardHeader><CardContent className="space-y-4"><div className="grid gap-4 sm:grid-cols-2"><KeyValue label="Status" value={detail.credentials.available ? 'Verschlüsselt gespeichert' : 'Nicht vorhanden'} /><KeyValue label="Gültig bis" value={date(detail.credentials.expires_at, true)} /></div>{revealed ? <div className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3"><code className="min-w-0 flex-1 overflow-auto font-mono text-xs text-amber-900">{revealed}</code><Button variant="outline" size="icon" onClick={() => navigator.clipboard?.writeText(revealed)} aria-label="Passwort kopieren"><Copy size={15} /></Button></div> : showStepUp ? <form className="space-y-3 rounded-xl border border-primary-100 bg-primary-50/50 p-3" onSubmit={reveal}><label className="block text-xs font-medium text-surface-700">Eigenes Schulportal-Passwort<Input className="mt-1.5 bg-white" type="password" value={adminPassword} onChange={(event) => setAdminPassword(event.target.value)} autoFocus required autoComplete="current-password" /></label><div className="flex justify-end gap-2"><Button type="button" variant="ghost" size="sm" onClick={() => { setShowStepUp(false); setAdminPassword(''); setRevealError('') }}>Abbrechen</Button><Button size="sm" disabled={busy}>{busy ? 'Wird geprüft …' : 'Passwort anzeigen'}</Button></div></form> : <Button variant="outline" size="sm" disabled={!detail.credentials.available} onClick={() => setShowStepUp(true)}><Eye size={15} className="mr-2" />Passwort anzeigen</Button>}{revealError && <div role="alert" className="flex gap-2 text-xs text-red-600"><AlertCircle size={14} className="shrink-0" />{revealError}</div>}<p className="flex items-center gap-1.5 text-[11px] text-surface-400"><ShieldCheck size={13} />Admin-Aktion wird protokolliert.</p></CardContent></Card></div>
-}
-
-} */
 
 function UserDetailPage({ detail, loading, error, onBack }: { detail: UserDetail | null; loading: boolean; error: string; onBack: () => void; token?: string }) {
   if (!detail) return <DetailPageState loading={loading} error={error} onBack={onBack} />
