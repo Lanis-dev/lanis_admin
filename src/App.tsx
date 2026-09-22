@@ -410,7 +410,80 @@ function SchoolDetailPage({ detail, loading, error, onBack, onUser }: { detail: 
 function UserDetailPage({ detail, loading, error, onBack }: { detail: UserDetail | null; loading: boolean; error: string; onBack: () => void; token?: string }) {
   if (!detail) return <DetailPageState loading={loading} error={error} onBack={onBack} />
   const user = detail.user
-  return <div className="space-y-6"><BackButton label="Zurück zu Konten" onClick={onBack} /><div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start"><div className="flex items-center gap-3"><span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary-50 text-lg font-semibold text-primary-700">{(user.display_name || user.username).slice(0, 1).toUpperCase()}</span><div><p className="text-sm font-medium text-primary-600">Konto</p><h1 className="mt-1 text-2xl font-semibold tracking-tight text-surface-900 dark:text-surface-100">{user.display_name || user.username}</h1><p className="mt-1 font-mono text-xs text-surface-400">{user.school_id}:{user.username}</p></div></div><Badge variant={statusVariant(user.activity_state)}><span className="mr-1.5 h-1.5 w-1.5 rounded-full bg-current" />{statusLabel(user.activity_state)}</Badge></div><div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4"><Metric label="Anmeldungen" value={number(user.login_count)} help={`Erste: ${date(user.first_seen)}`} icon={CheckCircle2} tone="amber" /><Metric label="Sitzungen" value={number(user.session_count)} help="Erfasste Authentifizierungen" icon={Activity} tone="green" /><Metric label="Aktivzeit" value={duration(user.total_active_seconds)} help="Gemessene Nutzung" icon={CalendarDays} /><Metric label="Letzte Aktivität" value={date(user.last_seen)} help={date(user.last_seen, true)} icon={Users} /></div><div className="grid gap-4 lg:grid-cols-2"><Card><CardHeader><CardTitle className="text-base">Profil</CardTitle><CardDescription>Gespeicherte Schulportal-Informationen</CardDescription></CardHeader><CardContent className="space-y-4"><KeyValue label="Schul-ID" value={user.school_id} /><KeyValue label="Benutzername" value={user.username} /><KeyValue label="E-Mail" value={user.email || 'Nicht hinterlegt'} /><KeyValue label="Klasse" value={user.class_name || 'Nicht hinterlegt'} /><KeyValue label="Erste Anmeldung" value={date(user.first_seen, true)} /><KeyValue label="Letzte Anmeldung" value={date(user.last_login, true)} /><details className="rounded-xl border border-surface-200 dark:border-surface-700"><summary className="cursor-pointer px-3 py-2 text-xs text-surface-500">Gespeichertes Profil-JSON</summary><pre className="max-h-64 overflow-auto border-t border-surface-200 p-3 font-mono text-[10px] leading-relaxed dark:border-surface-700">{JSON.stringify(detail.profile, null, 2)}</pre></details></CardContent></Card><Card><CardHeader><CardTitle className="text-base">Gespeicherter Zustand</CardTitle><CardDescription>Persönliche Einstellungen und Abonnements</CardDescription></CardHeader><CardContent className="space-y-4"><div className="grid grid-cols-2 gap-4"><KeyValue label="Eigene Stunden" value={number(detail.state.custom_lessons.length)} /><KeyValue label="Klassenlinks" value={number(Object.keys(detail.state.class_links).length)} /><KeyValue label="Push-Abos" value={number(detail.state.push_subscription_count)} /><KeyValue label="Benachrichtigungen" value={detail.state.notification_preferences.enabled ? 'Aktiv' : 'Aus'} /></div><Separator /><div className="text-xs text-surface-500"><p>Präferenzen gespeichert</p><pre className="mt-2 max-h-40 overflow-auto rounded-lg bg-surface-50 p-3 font-mono text-[10px] dark:bg-surface-800">{JSON.stringify(detail.state.preferences, null, 2)}</pre></div></CardContent></Card></div><Card><CardHeader><CardTitle className="text-base">Zugangsdaten</CardTitle><CardDescription>Zugangsdaten können von Admins weder angezeigt noch abgerufen werden.</CardDescription></CardHeader><CardContent><p className="text-sm text-surface-500">{detail.credentials.available ? 'Ein verschlüsseltes Sitzungsgeheimnis ist vorhanden.' : 'Kein Sitzungsgeheimnis gespeichert.'} Der konkrete Wert wird nie angezeigt.</p></CardContent></Card></div>
+  return (
+    <div className="space-y-6">
+      <BackButton label="Zurück zu Konten" onClick={onBack} />
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
+        <div className="flex items-center gap-3">
+          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary-50 text-lg font-semibold text-primary-700">
+            {(user.display_name || user.username).slice(0, 1).toUpperCase()}
+          </span>
+          <div>
+            <p className="text-sm font-medium text-primary-600">Konto</p>
+            <h1 className="mt-1 text-2xl font-semibold tracking-tight text-surface-900 dark:text-surface-100">
+              {user.display_name || user.username}
+            </h1>
+            <p className="mt-1 font-mono text-xs text-surface-400">
+              {user.school_id}:{user.username}
+            </p>
+          </div>
+        </div>
+        <Badge variant={statusVariant(user.activity_state)}>
+          <span className="mr-1.5 h-1.5 w-1.5 rounded-full bg-current" />
+          {statusLabel(user.activity_state)}
+        </Badge>
+      </div>
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+        <Metric label="Anmeldungen" value={number(user.login_count)} help={`Erste: ${date(user.first_seen)}`} icon={CheckCircle2} tone="amber" />
+        <Metric label="Sitzungen" value={number(user.session_count)} help="Erfasste Authentifizierungen" icon={Activity} tone="green" />
+        <Metric label="Aktivzeit" value={duration(user.total_active_seconds)} help="Gemessene Nutzung" icon={CalendarDays} />
+        <Metric label="Letzte Aktivität" value={date(user.last_seen)} help={date(user.last_seen, true)} icon={Users} />
+      </div>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Profil</CardTitle>
+            <CardDescription>Gespeicherte Schulportal-Informationen</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <KeyValue label="Schul-ID" value={user.school_id} />
+            <KeyValue label="Benutzername" value={user.username} />
+            <KeyValue label="E-Mail" value={user.email || 'Nicht hinterlegt'} />
+            <KeyValue label="Klasse" value={user.class_name || 'Nicht hinterlegt'} />
+            <KeyValue label="Erste Anmeldung" value={date(user.first_seen, true)} />
+            <KeyValue label="Letzte Anmeldung" value={date(user.last_login, true)} />
+            <details className="rounded-xl border border-surface-200 dark:border-surface-700">
+              <summary className="cursor-pointer px-3 py-2 text-xs text-surface-500">Gespeichertes Profil-JSON</summary>
+              <pre className="max-h-64 overflow-auto border-t border-surface-200 p-3 font-mono text-[10px] leading-relaxed dark:border-surface-700">
+                {JSON.stringify(detail.profile, null, 2)}
+              </pre>
+            </details>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Gespeicherter Zustand</CardTitle>
+            <CardDescription>Persönliche Einstellungen und Abonnements</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid grid-cols-2 gap-4">
+              <KeyValue label="Eigene Stunden" value={number(detail.state.custom_lessons.length)} />
+              <KeyValue label="Klassenlinks" value={number(Object.keys(detail.state.class_links).length)} />
+              <KeyValue label="Push-Abos" value={number(detail.state.push_subscription_count)} />
+              <KeyValue label="Benachrichtigungen" value={detail.state.notification_preferences.enabled ? 'Aktiv' : 'Aus'} />
+            </div>
+            <Separator />
+            <div className="text-xs text-surface-500">
+              <p>Präferenzen gespeichert</p>
+              <pre className="mt-2 max-h-40 overflow-auto rounded-lg bg-surface-50 p-3 font-mono text-[10px] dark:bg-surface-800">
+                {JSON.stringify(detail.state.preferences, null, 2)}
+              </pre>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  )
 }
 
 function parseRoute(): RouteState {

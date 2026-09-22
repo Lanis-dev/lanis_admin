@@ -181,7 +181,6 @@ export type UserDetail = {
   success: boolean
   user: AdminUser
   profile: Record<string, unknown>
-  credentials: { available: boolean; created_at?: string | null; expires_at?: string | null }
   state: {
     preferences: Record<string, unknown>
     notification_preferences: Record<string, unknown>
