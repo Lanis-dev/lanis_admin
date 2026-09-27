@@ -148,14 +148,38 @@ export type UptimeDaily = {
   status: 'up' | 'degraded' | 'down' | 'unknown'
 }
 
+export type UptimeIncident = {
+  started_at: string
+  resolved_at: string | null
+  duration_seconds: number | null
+  status: 'degraded' | 'down'
+  checks: number
+  affected_features: string[]
+  last_checked_at: string
+  error: string | null
+}
+
+export type UptimeWindow = {
+  period_days: number
+  checks: number
+  available_checks: number
+  failed_checks: number
+  uptime_percent: number | null
+  coverage_percent: number
+  latency: { overall: { median: number | null; p95: number | null }; features: Record<string, { median: number | null; p95: number | null }> }
+}
+
 export type UptimeStatus = {
   success: boolean
   service: string
   configured: boolean
   url: string
   generated_at: string
-  schedule: { interval_seconds: number; timeout_seconds: number }
+  schedule: { interval_seconds: number; incident_interval_seconds: number; timeout_seconds: number }
+  alert_configured: boolean
+  alert_deliveries: Array<{ created_at: string; transition: string; outcome: 'delivered' | 'failed'; error_code: string | null }>
   daily: UptimeDaily[]
+  summary_windows: Record<'24h' | '7d' | '30d' | '90d', UptimeWindow>
   current: {
     checked_at: string | null
     status: 'up' | 'degraded' | 'down' | 'not_configured' | 'unknown'
@@ -174,7 +198,7 @@ export type UptimeStatus = {
     uptime_percent: number | null
   }
   history: UptimeCheck[]
-  incidents: UptimeCheck[]
+  incidents: UptimeIncident[]
 }
 
 export type UserDetail = {
