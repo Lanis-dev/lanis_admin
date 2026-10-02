@@ -118,6 +118,19 @@ export type AuditEvent = {
   action: string
 }
 
+export type FeedbackReport = {
+  id: number
+  category: 'feature' | 'bug' | 'general'
+  title: string
+  details: string
+  page: string | null
+  submitter_user_id: string
+  created_at: string
+  status: 'open' | 'done'
+  done_at: string | null
+  done_by: string | null
+}
+
 export type UptimeCheck = {
   checked_at: string
   url: string
@@ -264,6 +277,22 @@ export async function getAudit(
   return request<{ success: boolean; events: AuditEvent[]; total: number; limit: number; offset: number }>(
     `/admin/audit?${params.toString()}`,
     {},
+    token,
+  )
+}
+
+export async function getFeedback(token: string, status: 'open' | 'done') {
+  return request<{ success: boolean; reports: FeedbackReport[]; total: number; limit: number; offset: number }>(
+    `/admin/feedback?status=${status}&limit=200`,
+    {},
+    token,
+  )
+}
+
+export async function setFeedbackStatus(token: string, reportId: number, status: FeedbackReport['status']) {
+  return request<{ success: boolean; report: FeedbackReport }>(
+    `/admin/feedback/${reportId}`,
+    { method: 'PATCH', body: JSON.stringify({ status }) },
     token,
   )
 }
