@@ -281,9 +281,9 @@ export async function getAudit(
   )
 }
 
-export async function getFeedback(token: string, status: 'open' | 'done') {
+export async function getFeedback(token: string, status: 'open' | 'done', offset = 0, limit = 50) {
   return request<{ success: boolean; reports: FeedbackReport[]; total: number; limit: number; offset: number }>(
-    `/admin/feedback?status=${status}&limit=200`,
+    `/admin/feedback?status=${status}&limit=${limit}&offset=${offset}`,
     {},
     token,
   )

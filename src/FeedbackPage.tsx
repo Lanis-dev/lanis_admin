@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react'
-import { AlertCircle, Bug, Check, Inbox, Lightbulb, MessageSquare, RefreshCw, RotateCcw } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { AlertCircle, Bug, Check, ChevronLeft, ChevronRight, Inbox, Lightbulb, MessageSquare, RefreshCw, RotateCcw } from 'lucide-react'
 import { FeedbackReport, getFeedback, setFeedbackStatus } from './api'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -31,26 +31,35 @@ export function FeedbackPage({ token, onLogout }: { token: string; onLogout: () 
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [savingId, setSavingId] = useState<number | null>(null)
+  const [offset, setOffset] = useState(0)
+  const requestGeneration = useRef(0)
+  const pageSize = 50
 
   const load = useCallback(async () => {
+    const generation = ++requestGeneration.current
     setLoading(true)
     setError('')
     try {
-      const result = await getFeedback(token, status)
+      const result = await getFeedback(token, status, offset, pageSize)
+      if (generation !== requestGeneration.current) return
       setReports(result.reports)
       setTotal(result.total)
       setSelectedId((current) => result.reports.some((report) => report.id === current)
         ? current
         : result.reports[0]?.id ?? null)
     } catch (reason) {
+      if (generation !== requestGeneration.current) return
       if (/401|403|admin session|unauthorized/i.test(String(reason))) onLogout()
       else setError(reason instanceof Error ? reason.message : 'Feedback konnte nicht geladen werden.')
     } finally {
-      setLoading(false)
+      if (generation === requestGeneration.current) setLoading(false)
     }
-  }, [token, status, onLogout])
+  }, [token, status, offset, onLogout])
 
-  useEffect(() => { void load() }, [load])
+  useEffect(() => {
+    void load()
+    return () => { requestGeneration.current += 1 }
+  }, [load])
 
   const selectedReport = reports.find((report) => report.id === selectedId) || null
 
@@ -63,6 +72,7 @@ export function FeedbackPage({ token, onLogout }: { token: string; onLogout: () 
         setReports((current) => current.map((item) => item.id === report.id ? result.report : item))
       } else {
         setStatus(nextStatus)
+        setOffset(0)
         setSelectedId(null)
       }
     } catch (reason) {
@@ -91,7 +101,7 @@ export function FeedbackPage({ token, onLogout }: { token: string; onLogout: () 
           <button
             key={value}
             type="button"
-            onClick={() => setStatus(value)}
+            onClick={() => { setStatus(value); setOffset(0) }}
             aria-pressed={status === value}
             className={`-mb-px inline-flex items-center gap-2 border-b-2 px-3 py-3 text-sm font-medium transition-colors ${status === value ? 'border-primary-600 text-primary-700 dark:text-primary-300' : 'border-transparent text-surface-500 hover:text-surface-800 dark:hover:text-surface-200'}`}
           >
@@ -175,6 +185,19 @@ export function FeedbackPage({ token, onLogout }: { token: string; onLogout: () 
               </CardContent>
             </Card>
           ) : <Card className="flex min-h-64 items-center justify-center text-sm text-surface-500">Wähle eine Rückmeldung aus der Liste.</Card>}
+        </div>
+      )}
+      {!loading && total > pageSize && (
+        <div className="mt-4 flex items-center justify-between gap-3">
+          <p className="text-sm text-surface-500">{offset + 1}–{Math.min(offset + reports.length, total)} von {total}</p>
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" onClick={() => setOffset((current) => Math.max(0, current - pageSize))} disabled={offset === 0}>
+              <ChevronLeft size={15} className="mr-1" /> Zurück
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => setOffset((current) => current + pageSize)} disabled={offset + reports.length >= total}>
+              Weiter <ChevronRight size={15} className="ml-1" />
+            </Button>
+          </div>
         </div>
       )}
     </div>
