@@ -192,9 +192,9 @@ export function FeedbackPage({ token, onLogout }: { token: string; onLogout: () 
           ) : <Card className="flex min-h-64 items-center justify-center text-sm text-surface-500">Wähle eine Rückmeldung aus der Liste.</Card>}
         </div>
       )}
-      {!loading && total > pageSize && (
+      {!loading && (total > pageSize || offset > 0) && (
         <div className="mt-4 flex items-center justify-between gap-3">
-          <p className="text-sm text-surface-500">{offset + 1}–{Math.min(offset + reports.length, total)} von {total}</p>
+          <p className="text-sm text-surface-500">{total === 0 ? '0' : Math.min(offset + 1, total)}–{Math.min(offset + reports.length, total)} von {total}</p>
           <div className="flex gap-2">
             <Button variant="outline" size="sm" onClick={() => setOffset((current) => Math.max(0, current - pageSize))} disabled={offset === 0}>
               <ChevronLeft size={15} className="mr-1" /> Zurück
