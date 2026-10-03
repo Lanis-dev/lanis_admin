@@ -32,6 +32,7 @@ export function FeedbackPage({ token, onLogout }: { token: string; onLogout: () 
   const [error, setError] = useState('')
   const [savingId, setSavingId] = useState<number | null>(null)
   const [offset, setOffset] = useState(0)
+  const [reloadVersion, setReloadVersion] = useState(0)
   const requestGeneration = useRef(0)
   const pageSize = 50
 
@@ -39,6 +40,9 @@ export function FeedbackPage({ token, onLogout }: { token: string; onLogout: () 
     const generation = ++requestGeneration.current
     setLoading(true)
     setError('')
+    setReports([])
+    setTotal(0)
+    setSelectedId(null)
     try {
       const result = await getFeedback(token, status, offset, pageSize)
       if (generation !== requestGeneration.current) return
@@ -54,7 +58,7 @@ export function FeedbackPage({ token, onLogout }: { token: string; onLogout: () 
     } finally {
       if (generation === requestGeneration.current) setLoading(false)
     }
-  }, [token, status, offset, onLogout])
+  }, [token, status, offset, onLogout, reloadVersion])
 
   useEffect(() => {
     void load()
@@ -75,6 +79,7 @@ export function FeedbackPage({ token, onLogout }: { token: string; onLogout: () 
         setOffset(0)
         setSelectedId(null)
       }
+      setReloadVersion((current) => current + 1)
     } catch (reason) {
       if (/401|403|admin session|unauthorized/i.test(String(reason))) onLogout()
       else setError(reason instanceof Error ? reason.message : 'Status konnte nicht gespeichert werden.')
