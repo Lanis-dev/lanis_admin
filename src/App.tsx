@@ -482,6 +482,17 @@ function UserDetailPage({ detail, loading, error, onBack }: { detail: UserDetail
           </CardContent>
         </Card>
       </div>
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Zugangsdatenstatus</CardTitle>
+          <CardDescription>Admins können gespeicherte Zugangsdaten weder anzeigen noch abrufen.</CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-4 sm:grid-cols-3">
+          <KeyValue label="Verschlüsseltes Geheimnis" value={detail.credentials.available ? 'Vorhanden' : 'Nicht vorhanden'} />
+          <KeyValue label="Gespeichert am" value={date(detail.credentials.created_at, true)} />
+          <KeyValue label="Gültig bis" value={date(detail.credentials.expires_at, true)} />
+        </CardContent>
+      </Card>
     </div>
   )
 }
