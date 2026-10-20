@@ -323,3 +323,18 @@ export async function getUsers(token: string, search = '', state = '') {
 export async function getUserDetail(token: string, userId: string) {
   return request<UserDetail>(`/admin/users/${encodeURIComponent(userId)}`, {}, token)
 }
+
+export type SchoolProfile = {
+  school_id: string; name: string; city: string; short_name: string; login_url: string
+  palette: Record<string, string | null>
+  assets: { logo: string | null; campus: Record<string, string | null> }
+  last_modified: string | number | null
+}
+
+export function getSchoolDirectory(signal?: AbortSignal) {
+  return request<{ success: boolean; schools: Array<{ school_id: string; name: string; city: string }> }>('/schools', { signal })
+}
+
+export function getSchoolProfile(id: string, signal?: AbortSignal) {
+  return request<{ success: boolean; school: SchoolProfile }>(`/schools/${encodeURIComponent(id)}/data`, { signal })
+}

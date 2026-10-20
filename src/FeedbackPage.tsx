@@ -94,7 +94,7 @@ export function FeedbackPage({ token, onLogout }: { token: string; onLogout: () 
         <div>
           <p className="text-sm font-medium text-primary-600">Eingang</p>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight text-surface-900 dark:text-surface-100">Feedback</h1>
-          <p className="mt-1 text-sm text-surface-500">Funktionsideen und Fehlerberichte aus dem Schulportal prüfen und abschließen.</p>
+
         </div>
         <Button variant="outline" onClick={() => void load()} disabled={loading}>
           <RefreshCw size={15} className={`mr-2 ${loading ? 'animate-spin' : ''}`} />Aktualisieren
@@ -124,7 +124,7 @@ export function FeedbackPage({ token, onLogout }: { token: string; onLogout: () 
         <Card><CardContent className="flex min-h-72 flex-col items-center justify-center px-6 text-center">
           <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary-50 text-primary-700 dark:bg-primary-950 dark:text-primary-300"><Inbox size={22} /></span>
           <h2 className="mt-4 text-base font-semibold text-surface-900 dark:text-surface-100">{status === 'open' ? 'Der Eingang ist leer' : 'Noch nichts abgeschlossen'}</h2>
-          <p className="mt-1 max-w-sm text-sm text-surface-500">{status === 'open' ? 'Neue Ideen und Fehlerberichte erscheinen hier, sobald sie gesendet werden.' : 'Abgeschlossene Rückmeldungen bleiben hier für die Übersicht erhalten.'}</p>
+
         </CardContent></Card>
       ) : (
         <div className="grid gap-4 lg:grid-cols-[minmax(18rem,0.8fr)_minmax(0,1.2fr)]">
