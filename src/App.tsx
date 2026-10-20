@@ -489,7 +489,7 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
       if (overviewResult.status === 'fulfilled') setOverview(overviewResult.value)
       if (mapResult.status === 'fulfilled') setSchoolMap(mapResult.value)
       if (usersResult.status === 'fulfilled') setUsers(usersResult.value.users)
-      if (uptimeResult.status === 'fulfilled') setUptime(uptimeResult.value)
+      if (uptimeResult.status === 'fulfilled') { setUptime(uptimeResult.value); setUptimeError('') }
       else setUptimeError(String(uptimeResult.reason))
       if (mapResult.status === 'rejected') setError(String(mapResult.reason))
       if ([overviewResult, mapResult, usersResult, uptimeResult].every((result) => result.status === 'rejected')) setError('Die Admin-Daten konnten nicht geladen werden.')
@@ -504,6 +504,7 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
     async function loadAnalytics() {
       setAnalyticsLoading(true)
       setAnalyticsError('')
+      setAnalytics(null)
       try {
         const result = await getAnalytics(token, analyticsDays)
         if (!cancelled) setAnalytics(result)

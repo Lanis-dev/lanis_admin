@@ -498,28 +498,45 @@ export function AnalyticsPage({
   days: number;
   onDaysChange: (days: number) => void;
 }) {
-  if (loading && !analytics)
-    return (
-      <div className="flex min-h-[520px] items-center justify-center text-sm text-surface-500">
-        <RefreshCw size={16} className="mr-2 animate-spin" />
-        Analytics werden geladen …
+  const header = (
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <h1 className="text-2xl font-semibold">Analytics</h1>
+      <div className="flex gap-2">
+        <Select
+          aria-label="Zeitraum"
+          value={days}
+          onChange={(e) => onDaysChange(Number(e.target.value))}
+        >
+          {[7, 30, 90, 365].map((value) => (
+            <option key={value} value={value}>
+              {value} Tage
+            </option>
+          ))}
+        </Select>
       </div>
-    );
-  if (error && !analytics)
+    </div>
+  );
+  if (!analytics || analytics.range_days !== days)
     return (
-      <Card>
-        <CardContent className="flex min-h-[280px] items-center justify-center text-sm text-red-600">
-          {error}
-        </CardContent>
-      </Card>
-    );
-  if (!analytics)
-    return (
-      <Card>
-        <CardContent className="flex min-h-[280px] items-center justify-center text-sm text-surface-500">
-          Noch keine Analytics-Daten verfügbar.
-        </CardContent>
-      </Card>
+      <div className="space-y-5">
+        {header}
+        <Card>
+          <CardContent className="flex min-h-[280px] items-center justify-center text-sm text-surface-500">
+            {loading ? (
+              <>
+                <RefreshCw size={16} className="mr-2 animate-spin" />
+                Laden …
+              </>
+            ) : error ? (
+              <span role="alert" className="text-red-600">
+                {error}
+              </span>
+            ) : (
+              "Keine Daten"
+            )}
+          </CardContent>
+        </Card>
+      </div>
     );
   const rows = trendRows(analytics);
   const totals = [
@@ -538,22 +555,7 @@ export function AnalyticsPage({
   ] as const;
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">Analytics</h1>
-        <div className="flex gap-2">
-          <Select
-            aria-label="Zeitraum"
-            value={days}
-            onChange={(e) => onDaysChange(Number(e.target.value))}
-          >
-            {[7, 30, 90, 365].map((value) => (
-              <option key={value} value={value}>
-                {value} Tage
-              </option>
-            ))}
-          </Select>
-        </div>
-      </div>
+      {header}
       {error && (
         <p role="alert" className="text-sm text-red-600">
           {error}
