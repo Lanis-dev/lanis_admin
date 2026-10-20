@@ -1,55 +1,590 @@
-import { Activity, AlertTriangle, BarChart3, Clock3, Layers3, RefreshCw, Users } from 'lucide-react'
-import { Analytics } from './api'
-import { Badge } from '@/components/ui/badge'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { useState } from "react";
+import { trendRows, downloadCsv, type TrendMetric } from "./analytics-data";
+import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/select";
+import { Input } from "@/components/ui/input";
+import {
+  Activity,
+  AlertTriangle,
+  BarChart3,
+  Clock3,
+  Layers3,
+  RefreshCw,
+  Users,
+} from "lucide-react";
+import { Analytics } from "./api";
+import { Badge } from "@/components/ui/badge";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 
 function number(value: number | undefined) {
-  return new Intl.NumberFormat('de-DE').format(value || 0)
+  return new Intl.NumberFormat("de-DE").format(value || 0);
 }
 
 function percentage(value: number | null) {
-  return value === null ? '—' : `${value.toLocaleString('de-DE', { maximumFractionDigits: 1 })} %`
+  return value === null
+    ? "—"
+    : `${value.toLocaleString("de-DE", { maximumFractionDigits: 1 })} %`;
 }
 
 function day(value: string) {
-  return new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: 'short' }).format(new Date(value))
+  return new Intl.DateTimeFormat("de-DE", {
+    day: "2-digit",
+    month: "short",
+  }).format(new Date(value));
 }
 
-const weekdays = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']
+const weekdays = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 
 function Heatmap({ analytics }: { analytics: Analytics }) {
-  const cells = analytics.heatmap
-  const max = Math.max(...cells.map((cell) => cell.events), 1)
- return <Card className="overflow-hidden"><CardHeader><div className="flex items-start justify-between gap-3"><div><CardTitle className="flex items-center gap-2 text-base"><Clock3 size={17} className="text-primary-600" />Aktivität im Tagesrhythmus</CardTitle><CardDescription className="mt-1">Wann wird LANIS tatsächlich genutzt?</CardDescription></div><Badge variant="secondary">{analytics.range_days} Tage</Badge></div></CardHeader><CardContent><div className="overflow-x-auto pb-1"><div className="min-w-[650px]"><div className="mb-2 ml-9 grid grid-cols-12 gap-1 text-[10px] text-surface-400">{[0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22].map((hour) => <span key={hour}>{String(hour).padStart(2, '0')}</span>)}</div><div className="space-y-1">{weekdays.map((label, weekday) => <div key={label} className="flex items-center gap-2"><span className="w-7 text-right text-[10px] font-medium text-surface-500">{label}</span><div className="grid flex-1 gap-1" style={{ gridTemplateColumns: 'repeat(24, minmax(0, 1fr))' }}>{Array.from({ length: 24 }, (_, hour) => { const cell = cells.find((item) => item.weekday === weekday && item.hour === hour); const intensity = cell ? cell.events / max : 0; return <div key={`${weekday}-${hour}`} className="aspect-square min-w-3 rounded-[3px] bg-primary-100 transition hover:ring-2 hover:ring-primary-500 dark:bg-primary-950" style={{ opacity: cell?.events ? 0.25 + intensity * 0.75 : 0.2 }} title={`${label} ${String(hour).padStart(2, '0')}:00 · ${number(cell?.events)} Aktivitäten · ${number(cell?.unique_users)} Konten`} /> })}</div></div>)}</div><div className="mt-3 flex items-center justify-end gap-1.5 text-[10px] text-surface-400"><span>Weniger</span>{[0.25, 0.5, 0.75, 1].map((opacity) => <span key={opacity} className="h-3 w-3 rounded-[3px] bg-primary-600" style={{ opacity }} />)}<span>Mehr</span></div></div></div></CardContent></Card>
+  const [selected, setSelected] = useState<string>("");
+  const cells = analytics.heatmap;
+  const max = Math.max(...cells.map((cell) => cell.events), 1);
+  return (
+    <Card className="overflow-hidden">
+      <CardHeader>
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Clock3 size={17} className="text-primary-600" />
+              Aktivität · UTC
+            </CardTitle>
+          </div>
+          <Badge variant="secondary">{analytics.range_days} Tage</Badge>
+        </div>
+      </CardHeader>
+      <CardContent>
+        <div className="overflow-x-auto pb-1">
+          <div className="min-w-[650px]">
+            <div className="mb-2 ml-9 grid grid-cols-12 gap-1 text-[10px] text-surface-400">
+              {[0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22].map((hour) => (
+                <span key={hour}>{String(hour).padStart(2, "0")}</span>
+              ))}
+            </div>
+            <div className="space-y-1">
+              {weekdays.map((label, weekday) => (
+                <div key={label} className="flex items-center gap-2">
+                  <span className="w-7 text-right text-[10px] font-medium text-surface-500">
+                    {label}
+                  </span>
+                  <div
+                    className="grid flex-1 gap-1"
+                    style={{
+                      gridTemplateColumns: "repeat(24, minmax(0, 1fr))",
+                    }}
+                  >
+                    {Array.from({ length: 24 }, (_, hour) => {
+                      const cell = cells.find(
+                        (item) =>
+                          item.weekday === weekday && item.hour === hour,
+                      );
+                      const intensity = cell ? cell.events / max : 0;
+                      return (
+                        <div
+                          key={`${weekday}-${hour}`}
+                          onClick={() =>
+                            setSelected(
+                              `${label} ${hour}:00 UTC · ${number(cell?.events)} Aktivitäten · ${number(cell?.unique_users)} Konten`,
+                            )
+                          }
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              setSelected(
+                                `${label} ${hour}:00 UTC · ${number(cell?.events)} Aktivitäten · ${number(cell?.unique_users)} Konten`,
+                              );
+                            }
+                          }}
+                          role="button"
+                          tabIndex={0}
+                          aria-label={`${label} ${hour}:00 UTC · ${number(cell?.events)} Aktivitäten · ${number(cell?.unique_users)} Konten`}
+                          className="aspect-square min-w-3 rounded-[3px] bg-primary-600 transition hover:ring-2 hover:ring-primary-500 focus:ring-2 focus:ring-primary-500"
+                          style={{
+                            opacity: cell?.events
+                              ? 0.25 + intensity * 0.75
+                              : 0.2,
+                          }}
+                          title={`${label} ${String(hour).padStart(2, "0")}:00 · ${number(cell?.events)} Aktivitäten · ${number(cell?.unique_users)} Konten`}
+                        />
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="mt-3 flex items-center justify-end gap-1.5 text-[10px] text-surface-400">
+              <span>Weniger</span>
+              {[0.25, 0.5, 0.75, 1].map((opacity) => (
+                <span
+                  key={opacity}
+                  className="h-3 w-3 rounded-[3px] bg-primary-600"
+                  style={{ opacity }}
+                />
+              ))}
+              <span>Mehr</span>
+            </div>
+          </div>
+        </div>
+        {selected && (
+          <p
+            aria-live="polite"
+            className="mt-3 text-xs text-surface-600 dark:text-surface-300"
+          >
+            {selected}
+          </p>
+        )}
+      </CardContent>
+    </Card>
+  );
 }
 
 function GrowthChart({ analytics }: { analytics: Analytics }) {
-  const points = analytics.growth.slice(-30)
-  const max = Math.max(...points.map((point) => Math.max(point.logins, point.active_users)), 1)
-  return <Card><CardHeader><CardTitle className="flex items-center gap-2 text-base"><Activity size={17} className="text-primary-600" />Wachstum und Aktivität</CardTitle><CardDescription className="mt-1">Anmeldungen und täglich aktive Konten</CardDescription></CardHeader><CardContent>{points.length ? <><div className="flex h-52 items-end gap-1 border-b border-surface-200 pb-6 pt-4 dark:border-surface-800">{points.map((point, index) => <div key={point.day} className="group relative flex h-full min-w-0 flex-1 items-end justify-center gap-px" title={`${day(point.day)} · ${number(point.logins)} Anmeldungen · ${number(point.active_users)} aktive Konten`}><div className="w-1/2 rounded-t-sm bg-primary-500 transition-opacity group-hover:opacity-80" style={{ height: `${Math.max(point.logins ? 4 : 1, (point.logins / max) * 100)}%` }} /><div className="w-1/2 rounded-t-sm bg-amber-400 transition-opacity group-hover:opacity-80" style={{ height: `${Math.max(point.active_users ? 4 : 1, (point.active_users / max) * 100)}%` }} /><span className={`absolute -bottom-5 whitespace-nowrap text-[10px] text-surface-400 ${index === 0 || index === points.length - 1 ? 'block' : 'hidden'}`}>{index === 0 || index === points.length - 1 ? day(point.day) : ''}</span></div>)}</div><div className="mt-4 flex flex-wrap items-center gap-4 text-[11px] text-surface-500"><span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-sm bg-primary-500" />Anmeldungen</span><span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-sm bg-amber-400" />Aktive Konten</span><span className="ml-auto">{number(points.reduce((sum, point) => sum + point.new_users, 0))} neue Konten im Zeitraum</span></div></> : <div className="flex h-52 items-center justify-center text-sm text-surface-500">Noch keine Wachstumsdaten.</div>}</CardContent></Card>
+  const [metric, setMetric] = useState<TrendMetric>("logins");
+  const [selected, setSelected] = useState("");
+  const [table, setTable] = useState(false);
+  const points = trendRows(analytics);
+  const max = Math.max(...points.map((point) => point[metric]), 1);
+  const labels = {
+    logins: "Logins",
+    active_users: "Aktive Konten / Tag",
+    new_users: "Neue Konten",
+    active_schools: "Aktive Schulen / Tag",
+  };
+  const current = points.find((point) => point.day === selected);
+  return (
+    <Card>
+      <CardHeader className="gap-3">
+        <div className="flex items-center justify-between">
+          <CardTitle className="text-base">Verlauf · UTC</CardTitle>
+          <div className="flex gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setTable(!table)}
+            >
+              {table ? "Diagramm" : "Tabelle"}
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                downloadCsv(`lanis-trends-${analytics.range_days}d.csv`, points)
+              }
+            >
+              CSV
+            </Button>
+          </div>
+        </div>
+        <Select
+          aria-label="Metrik"
+          value={metric}
+          onChange={(e) => setMetric(e.target.value as TrendMetric)}
+        >
+          {Object.entries(labels).map(([key, label]) => (
+            <option key={key} value={key}>
+              {label}
+            </option>
+          ))}
+        </Select>
+      </CardHeader>
+      <CardContent>
+        {table ? (
+          <div className="max-h-80 overflow-auto">
+            <table className="w-full text-right text-xs">
+              <thead className="sticky top-0 bg-white dark:bg-surface-900">
+                <tr>
+                  {["Datum", "Logins", "Aktiv", "Neu", "Schulen"].map(
+                    (label) => (
+                      <th key={label} className="p-2">
+                        {label}
+                      </th>
+                    ),
+                  )}
+                </tr>
+              </thead>
+              <tbody>
+                {[...points].reverse().map((point) => (
+                  <tr key={point.day} className="border-t">
+                    <td className="p-2">{point.day}</td>
+                    {(
+                      [
+                        "logins",
+                        "active_users",
+                        "new_users",
+                        "active_schools",
+                      ] as const
+                    ).map((key) => (
+                      <td key={key} className="p-2 font-mono">
+                        {number(point[key])}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <>
+            <div className="mb-2 flex justify-between text-xs text-surface-500">
+              <span>{number(max)}</span>
+              <span>{labels[metric]}</span>
+            </div>
+            <div
+              className="flex h-48 items-end gap-px border-b"
+              role="group"
+              aria-label={labels[metric]}
+            >
+              {points.map((point) => (
+                <button
+                  key={point.day}
+                  onFocus={() => setSelected(point.day)}
+                  onMouseEnter={() => setSelected(point.day)}
+                  onClick={() => setSelected(point.day)}
+                  className="group flex h-full min-w-0 flex-1 items-end focus-visible:outline focus-visible:outline-primary-600"
+                  aria-label={`${point.day}: ${point[metric]} ${labels[metric]}`}
+                  title={`${point.day}: ${point[metric]}`}
+                >
+                  <span
+                    className={`block w-full rounded-t-sm ${point.day === selected ? "bg-primary-700" : "bg-primary-500"}`}
+                    style={{ height: `${(point[metric] / max) * 100}%` }}
+                  />
+                </button>
+              ))}
+            </div>
+            <div className="mt-2 flex justify-between text-xs text-surface-500">
+              <span>{points[0]?.day}</span>
+              <span>0</span>
+              <span>{points.at(-1)?.day}</span>
+            </div>
+          </>
+        )}
+        <div aria-live="polite" className="mt-4 min-h-12 border-t pt-3 text-xs">
+          {current ? (
+            <>
+              <strong>{current.day}</strong>
+              <div className="mt-1 flex flex-wrap gap-3">
+                {Object.entries(labels).map(([key, label]) => (
+                  <span key={key}>
+                    {label}:{" "}
+                    <b className="font-mono">
+                      {number(current[key as TrendMetric])}
+                    </b>
+                  </span>
+                ))}
+              </div>
+            </>
+          ) : (
+            `${points.length} Tage · ${number(points.reduce((sum, point) => sum + point.logins, 0))} Logins`
+          )}
+        </div>
+      </CardContent>
+    </Card>
+  );
 }
 
 function ModuleUsage({ analytics }: { analytics: Analytics }) {
-  const modules = analytics.module_usage.slice(0, 8)
-  const max = Math.max(...modules.map((module) => module.launches), 1)
-  return <Card><CardHeader><CardTitle className="flex items-center gap-2 text-base"><Layers3 size={17} className="text-primary-600" />Meist geöffnete Module</CardTitle><CardDescription className="mt-1">Erfolgreiche App-Starts seit Beginn der Aufzeichnung</CardDescription></CardHeader><CardContent>{modules.length ? <div className="space-y-4">{modules.map((module, index) => <div key={module.module}><div className="mb-1.5 flex items-center justify-between gap-3 text-xs"><span className="min-w-0 truncate font-medium text-surface-700 dark:text-surface-200"><span className="mr-2 text-surface-400">{String(index + 1).padStart(2, '0')}</span>{module.module}</span><span className="shrink-0 font-mono text-surface-500">{number(module.launches)} · {number(module.unique_users)} Konten</span></div><div className="h-2 overflow-hidden rounded-full bg-surface-100 dark:bg-surface-800"><div className="h-full rounded-full bg-primary-500" style={{ width: `${Math.max(2, (module.launches / max) * 100)}%` }} /></div></div>)}</div> : <div className="rounded-xl border border-dashed border-surface-200 p-8 text-center text-sm text-surface-500 dark:border-surface-700"><Layers3 size={20} className="mx-auto mb-2 text-surface-300" />Modulestarts werden ab jetzt erfasst.</div>}</CardContent></Card>
+  const [query, setQuery] = useState("");
+  const [sort, setSort] = useState<"launches" | "unique_users">("launches");
+  const modules = analytics.module_usage
+    .filter((row) =>
+      row.module.toLocaleLowerCase().includes(query.toLocaleLowerCase()),
+    )
+    .sort((a, b) => b[sort] - a[sort]);
+  const total = analytics.module_usage.reduce(
+    (sum, row) => sum + row.launches,
+    0,
+  );
+  return (
+    <Card>
+      <CardHeader className="gap-3">
+        <div className="flex items-center justify-between">
+          <CardTitle className="text-base">Module</CardTitle>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => downloadCsv("lanis-modules.csv", modules)}
+          >
+            CSV
+          </Button>
+        </div>
+        <Input
+          aria-label="Modul suchen"
+          placeholder="Modul suchen …"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+      </CardHeader>
+      <CardContent className="p-0">
+        <div className="max-h-96 overflow-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="sticky top-0 bg-white dark:bg-surface-900">
+              <tr>
+                <th className="p-3">Modul</th>
+                <th className="p-3 text-right">
+                  <button onClick={() => setSort("launches")}>
+                    Starts {sort === "launches" ? "↓" : ""}
+                  </button>
+                </th>
+                <th className="p-3 text-right">
+                  <button onClick={() => setSort("unique_users")}>
+                    Konten {sort === "unique_users" ? "↓" : ""}
+                  </button>
+                </th>
+                <th className="p-3 text-right">Anteil</th>
+              </tr>
+            </thead>
+            <tbody>
+              {modules.map((row) => (
+                <tr key={row.module} className="border-t">
+                  <td className="p-3 font-medium">{row.module}</td>
+                  <td className="p-3 text-right font-mono">
+                    {number(row.launches)}
+                  </td>
+                  <td className="p-3 text-right font-mono">
+                    {number(row.unique_users)}
+                  </td>
+                  <td className="p-3 text-right font-mono">
+                    {percentage(total ? (row.launches / total) * 100 : 0)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {!modules.length && (
+            <p className="p-6 text-sm text-surface-500">Keine Module</p>
+          )}
+        </div>
+      </CardContent>
+    </Card>
+  );
 }
 
 function metricLabel(metric: string) {
-  return metric === 'logins' ? 'Anmeldungen' : metric === 'active_users' ? 'aktive Konten' : metric
+  return metric === "logins"
+    ? "Anmeldungen"
+    : metric === "active_users"
+      ? "aktive Konten"
+      : metric;
 }
 
 function Anomalies({ analytics }: { analytics: Analytics }) {
-  return <Card><CardHeader><CardTitle className="flex items-center gap-2 text-base"><AlertTriangle size={17} className="text-amber-500" />Auffällige Tage</CardTitle><CardDescription className="mt-1">Abweichungen vom Durchschnitt der sieben vorherigen Tage</CardDescription></CardHeader><CardContent>{analytics.anomalies.length ? <div className="space-y-2">{analytics.anomalies.slice(0, 8).map((item) => <div key={`${item.day}-${item.metric}-${item.direction}`} className={`flex items-center gap-3 rounded-xl border p-3 ${item.direction === 'spike' ? 'border-amber-200 bg-amber-50/70 dark:border-amber-900 dark:bg-amber-950/20' : 'border-sky-200 bg-sky-50/70 dark:border-sky-900 dark:bg-sky-950/20'}`}><div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-xs font-bold ${item.direction === 'spike' ? 'bg-amber-200 text-amber-800 dark:bg-amber-900 dark:text-amber-200' : 'bg-sky-200 text-sky-800 dark:bg-sky-900 dark:text-sky-200'}`}>{item.direction === 'spike' ? '↑' : '↓'}</div><div className="min-w-0 flex-1"><p className="text-xs font-medium text-surface-800 dark:text-surface-100">{day(item.day)} · {item.direction === 'spike' ? 'Ungewöhnlicher Anstieg' : 'Ungewöhnlicher Rückgang'}</p><p className="mt-0.5 text-[11px] text-surface-500">{number(item.value)} {metricLabel(item.metric)} gegenüber {item.baseline.toLocaleString('de-DE', { maximumFractionDigits: 1 })} im Durchschnitt</p></div><Badge variant={item.severity === 'high' ? 'warning' : 'secondary'}>{item.severity === 'high' ? 'hoch' : 'beobachten'}</Badge></div>)}</div> : <div className="flex min-h-32 items-center justify-center text-center text-sm text-surface-500">Keine auffälligen Abweichungen im Zeitraum.</div>}</CardContent></Card>
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-base">
+          <AlertTriangle size={17} className="text-amber-500" />
+          Auffällige Tage
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        {analytics.anomalies.length ? (
+          <div className="space-y-2">
+            {analytics.anomalies.map((item) => (
+              <div
+                key={`${item.day}-${item.metric}-${item.direction}`}
+                className={`flex items-center gap-3 rounded-xl border p-3 ${item.direction === "spike" ? "border-amber-200 bg-amber-50/70 dark:border-amber-900 dark:bg-amber-950/20" : "border-sky-200 bg-sky-50/70 dark:border-sky-900 dark:bg-sky-950/20"}`}
+              >
+                <div
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-xs font-bold ${item.direction === "spike" ? "bg-amber-200 text-amber-800 dark:bg-amber-900 dark:text-amber-200" : "bg-sky-200 text-sky-800 dark:bg-sky-900 dark:text-sky-200"}`}
+                >
+                  {item.direction === "spike" ? "↑" : "↓"}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-medium text-surface-800 dark:text-surface-100">
+                    {day(item.day)} ·{" "}
+                    {item.direction === "spike"
+                      ? "Ungewöhnlicher Anstieg"
+                      : "Ungewöhnlicher Rückgang"}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-surface-500">
+                    {number(item.value)} {metricLabel(item.metric)} gegenüber{" "}
+                    {item.baseline.toLocaleString("de-DE", {
+                      maximumFractionDigits: 1,
+                    })}{" "}
+                    im Durchschnitt
+                  </p>
+                </div>
+                <Badge
+                  variant={item.severity === "high" ? "warning" : "secondary"}
+                >
+                  {item.severity === "high" ? "hoch" : "beobachten"}
+                </Badge>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="flex min-h-32 items-center justify-center text-center text-sm text-surface-500">
+            Keine auffälligen Abweichungen im Zeitraum.
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
 }
 
 function Retention({ analytics }: { analytics: Analytics }) {
-  return <Card><CardHeader><CardTitle className="flex items-center gap-2 text-base"><Users size={17} className="text-primary-600" />Nutzerbindung</CardTitle><CardDescription className="mt-1">Wöchentliche Erstnutzungs-Kohorten</CardDescription></CardHeader><CardContent className="p-0">{analytics.retention.length ? <div className="overflow-x-auto"><table className="min-w-full text-left text-xs"><thead className="border-b border-surface-200 text-[10px] uppercase tracking-wide text-surface-400 dark:border-surface-800"><tr><th className="px-5 py-3 font-medium">Woche</th><th className="px-3 py-3 text-right font-medium">Neu</th><th className="px-3 py-3 text-right font-medium">Tag 1</th><th className="px-3 py-3 text-right font-medium">Tag 7</th><th className="px-5 py-3 text-right font-medium">Tag 30</th></tr></thead><tbody>{analytics.retention.slice(-10).reverse().map((cohort) => <tr key={cohort.cohort} className="border-b border-surface-100 last:border-0 dark:border-surface-800/70"><td className="px-5 py-3 font-medium text-surface-700 dark:text-surface-200">{day(cohort.cohort)}</td><td className="px-3 py-3 text-right font-mono text-surface-500">{number(cohort.new_users)}</td><td className="px-3 py-3 text-right font-mono">{percentage(cohort.retention_1d)}</td><td className="px-3 py-3 text-right font-mono">{percentage(cohort.retention_7d)}</td><td className="px-5 py-3 text-right font-mono">{percentage(cohort.retention_30d)}</td></tr>)}</tbody></table></div> : <div className="p-8 text-center text-sm text-surface-500">Noch keine Kohorten verfügbar.</div>}</CardContent></Card>
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-base">
+          <Users size={17} className="text-primary-600" />
+          Retention · Kohorten
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="p-0">
+        {analytics.retention.length ? (
+          <div className="overflow-x-auto">
+            <table className="min-w-full text-left text-xs">
+              <thead className="border-b border-surface-200 text-[10px] uppercase tracking-wide text-surface-400 dark:border-surface-800">
+                <tr>
+                  <th className="px-5 py-3 font-medium">Woche</th>
+                  <th className="px-3 py-3 text-right font-medium">Neu</th>
+                  <th className="px-3 py-3 text-right font-medium">Tag 1</th>
+                  <th className="px-3 py-3 text-right font-medium">Tag 7</th>
+                  <th className="px-5 py-3 text-right font-medium">Tag 30</th>
+                </tr>
+              </thead>
+              <tbody>
+                {[...analytics.retention].reverse().map((cohort) => (
+                  <tr
+                    key={cohort.cohort}
+                    className="border-b border-surface-100 last:border-0 dark:border-surface-800/70"
+                  >
+                    <td className="px-5 py-3 font-medium text-surface-700 dark:text-surface-200">
+                      {day(cohort.cohort)}
+                    </td>
+                    <td className="px-3 py-3 text-right font-mono text-surface-500">
+                      {number(cohort.new_users)}
+                    </td>
+                    <td className="px-3 py-3 text-right font-mono">
+                      {percentage(cohort.retention_1d)}
+                    </td>
+                    <td className="px-3 py-3 text-right font-mono">
+                      {percentage(cohort.retention_7d)}
+                    </td>
+                    <td className="px-5 py-3 text-right font-mono">
+                      {percentage(cohort.retention_30d)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="p-8 text-center text-sm text-surface-500">
+            Noch keine Kohorten verfügbar.
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
 }
 
-export function AnalyticsPage({ analytics, loading, error }: { analytics: Analytics | null; loading: boolean; error: string }) {
-  if (loading && !analytics) return <div className="flex min-h-[520px] items-center justify-center text-sm text-surface-500"><RefreshCw size={16} className="mr-2 animate-spin" />Analytics werden geladen …</div>
-  if (error && !analytics) return <Card><CardContent className="flex min-h-[280px] items-center justify-center text-sm text-red-600">{error}</CardContent></Card>
-  if (!analytics) return <Card><CardContent className="flex min-h-[280px] items-center justify-center text-sm text-surface-500">Noch keine Analytics-Daten verfügbar.</CardContent></Card>
-  return <div className="space-y-6"><div><p className="text-sm font-medium text-primary-600">Analytics</p><h1 className="mt-1 text-2xl font-semibold tracking-tight text-surface-900 dark:text-surface-100">Was passiert hinter den Logins?</h1><p className="mt-1 max-w-2xl text-sm text-surface-500">Rhythmus, Wachstum, Modulnutzung und Rückkehrverhalten in einem operativen Blick.</p></div><div className="grid gap-4 xl:grid-cols-[minmax(0,1.25fr)_minmax(340px,.75fr)]"><GrowthChart analytics={analytics} /><ModuleUsage analytics={analytics} /></div><Heatmap analytics={analytics} /><div className="grid gap-4 xl:grid-cols-2"><Anomalies analytics={analytics} /><Retention analytics={analytics} /></div><p className="text-[11px] text-surface-400">Aktualisiert {new Intl.DateTimeFormat('de-DE', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(analytics.generated_at))}. Die Heatmap verwendet UTC-Zeit.</p></div>
+export function AnalyticsPage({
+  analytics,
+  loading,
+  error,
+  days,
+  onDaysChange,
+}: {
+  analytics: Analytics | null;
+  loading: boolean;
+  error: string;
+  days: number;
+  onDaysChange: (days: number) => void;
+}) {
+  if (loading && !analytics)
+    return (
+      <div className="flex min-h-[520px] items-center justify-center text-sm text-surface-500">
+        <RefreshCw size={16} className="mr-2 animate-spin" />
+        Analytics werden geladen …
+      </div>
+    );
+  if (error && !analytics)
+    return (
+      <Card>
+        <CardContent className="flex min-h-[280px] items-center justify-center text-sm text-red-600">
+          {error}
+        </CardContent>
+      </Card>
+    );
+  if (!analytics)
+    return (
+      <Card>
+        <CardContent className="flex min-h-[280px] items-center justify-center text-sm text-surface-500">
+          Noch keine Analytics-Daten verfügbar.
+        </CardContent>
+      </Card>
+    );
+  const rows = trendRows(analytics);
+  const totals = [
+    ["Logins", rows.reduce((sum, row) => sum + row.logins, 0)],
+    ["Neue Konten", rows.reduce((sum, row) => sum + row.new_users, 0)],
+    [
+      "Ø aktive Konten / Tag",
+      rows.length
+        ? rows.reduce((sum, row) => sum + row.active_users, 0) / rows.length
+        : 0,
+    ],
+    [
+      "Modulstarts",
+      analytics.module_usage.reduce((sum, row) => sum + row.launches, 0),
+    ],
+  ] as const;
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-semibold">Analytics</h1>
+        <div className="flex gap-2">
+          <Select
+            aria-label="Zeitraum"
+            value={days}
+            onChange={(e) => onDaysChange(Number(e.target.value))}
+          >
+            {[7, 30, 90, 365].map((value) => (
+              <option key={value} value={value}>
+                {value} Tage
+              </option>
+            ))}
+          </Select>
+        </div>
+      </div>
+      {error && (
+        <p role="alert" className="text-sm text-red-600">
+          {error}
+        </p>
+      )}
+      <p className="text-xs text-surface-500">
+        {loading
+          ? "Laden …"
+          : `${rows[0]?.day || "—"} – ${rows.at(-1)?.day || "—"} · UTC · ${new Date(analytics.generated_at).toLocaleString("de-DE")}`}
+      </p>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {totals.map(([label, value]) => (
+          <Card key={label}>
+            <CardContent className="p-4">
+              <p className="text-xs text-surface-500">{label}</p>
+              <p className="mt-2 font-mono text-2xl">
+                {value.toLocaleString("de-DE", { maximumFractionDigits: 1 })}
+              </p>
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.25fr)_minmax(340px,.75fr)]">
+        <GrowthChart analytics={analytics} />
+        <ModuleUsage analytics={analytics} />
+      </div>
+      <Heatmap analytics={analytics} />
+      <div className="grid gap-4 xl:grid-cols-2">
+        <Anomalies analytics={analytics} />
+        <Retention analytics={analytics} />
+      </div>
+    </div>
+  );
 }
