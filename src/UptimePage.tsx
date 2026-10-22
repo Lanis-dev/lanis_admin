@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { UptimeStatus } from "./api";
+import { UptimeStatus, UptimeMonitoring } from "./api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -17,7 +17,7 @@ const labels: Record<string, string> = {
   up: "Betriebsbereit",
   degraded: "Beeinträchtigt",
   down: "Ausfall",
-  unknown: "Keine Daten",
+  unknown: "Unbestätigt",
   not_configured: "Nicht konfiguriert",
   skipped: "Übersprungen",
 };
@@ -39,6 +39,64 @@ const ms = (value: number | null | undefined) =>
   value == null ? "—" : `${value.toLocaleString("de-DE")} ms`;
 const componentName = (name: string) =>
   ({ login: "Anmeldung", modules: "Module" })[name] || name;
+
+const classifications: Record<UptimeMonitoring['classification'], string> = {
+  healthy: 'Alle Prüfungen erfolgreich',
+  transient: 'Kurzzeitiger Fehler · Nachprüfung erfolgreich',
+  isolated: 'Einzelnes Konto betroffen · kein allgemeiner Ausfall bestätigt',
+  confirmed: 'Beeinträchtigung durch mehrere Konten bestätigt',
+  inconclusive: 'Nachprüfung unvollständig · Status unbestätigt',
+  recovering: 'Wiederherstellung wird bestätigt',
+  insufficient_accounts: 'Mindestens zwei Monitor-Konten erforderlich',
+};
+
+function MonitoringRound({ monitoring }: { monitoring: UptimeMonitoring }) {
+  return (
+    <Card>
+      <CardHeader className="gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <CardTitle className="text-base">Parallele Kontoprüfung</CardTitle>
+          <p className="mt-2 text-sm text-surface-500">{classifications[monitoring.classification]}</p>
+        </div>
+        <Badge variant={monitoring.reduced_coverage ? 'warning' : 'secondary'}>
+          {monitoring.pool_size} Konten im Pool
+        </Badge>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {monitoring.reduced_coverage && (
+          <p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+            Eingeschränkte Abdeckung: Für zwei neue Konten in der Nachprüfung werden mindestens vier unterschiedliche Konten benötigt.
+          </p>
+        )}
+        {monitoring.classification === 'recovering' && (
+          <p className="text-sm text-surface-500">{monitoring.recovery_streak} von 2 erfolgreichen regulären Prüfrunden. Der Vorfall bleibt bis zur Bestätigung offen.</p>
+        )}
+        {monitoring.rounds.map((round) => (
+          <section key={round.name} aria-label={round.name === 'initial' ? 'Erste Prüfrunde' : 'Nachprüfung'}>
+            <h3 className="mb-2 text-xs font-medium text-surface-500">
+              {round.name === 'initial' ? '01 · Erste Prüfrunde' : '02 · Nachprüfung nach 15 Sekunden'} · {round.results.length} parallel
+            </h3>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {round.results.map((result) => (
+                <div key={result.account} className="rounded-xl border border-surface-200 p-4 dark:border-surface-700">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                    <strong className="font-medium">{result.account.replace('Account', 'Konto')}</strong>
+                    <span className="flex items-center gap-2"><span className={`h-2 w-2 rounded-full ${colors[result.status]}`} />{labels[result.status]}</span>
+                  </div>
+                  <p className="mt-2 text-xs text-surface-500">
+                    {(result.features || []).map((feature) => `${componentName(feature.name)}: ${labels[feature.status]}`).join(' · ') || 'Kein vollständiges Ergebnis'}
+                  </p>
+                  <p className="mt-2 break-all font-mono text-xs text-surface-500">{result.school_group ? `Schulgruppe ${result.school_group} · ` : ''}{ms(result.latency_ms)}{result.error ? ` · ${result.error}` : ''}</p>
+                </div>
+              ))}
+            </div>
+          </section>
+        ))}
+        <p className="text-xs text-surface-500">Kontonummern gelten nur für diesen Prüfzyklus. Bei einem Fehler werden dieselben zwei Konten und bis zu zwei weitere zufällig ausgewählte Konten geprüft.</p>
+      </CardContent>
+    </Card>
+  );
+}
 
 export function UptimePage({
   uptime,
@@ -108,8 +166,8 @@ export function UptimePage({
     <div className="mx-auto max-w-4xl space-y-5">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-semibold">Status</h1>
-        <Button disabled={checking} onClick={onCheck}>
-          {checking ? "Prüft …" : "Jetzt prüfen"}
+        <Button disabled={checking || !!uptime.active_cycle} onClick={onCheck}>
+          {checking || uptime.active_cycle ? "Prüfung läuft …" : "Jetzt prüfen"}
         </Button>
       </div>
       {error && (
@@ -161,9 +219,13 @@ export function UptimePage({
       </Card>
       <p className="text-xs text-surface-500">
         {timestamp(current.checked_at)} · Intervall{" "}
-        {uptime.schedule.interval_seconds}s · Incident{" "}
-        {uptime.schedule.incident_interval_seconds}s
+        {uptime.schedule.interval_seconds}s · Nachprüfung nach 15s bei Fehlern
       </p>
+      {uptime.active_cycle && <p role="status" className="rounded-xl border border-primary-200 bg-primary-50 p-4 text-sm text-primary-800 dark:border-primary-800 dark:bg-primary-950/30 dark:text-primary-200">
+        {uptime.active_cycle.phase === 'initial' ? 'Zwei Konten werden parallel geprüft.' : uptime.active_cycle.phase === 'waiting' ? 'Fehler erkannt. Die Nachprüfung startet nach 15 Sekunden.' : 'Nachprüfung läuft: dieselben zwei Konten und bis zu zwei neue Konten.'}
+        {' '}Das letzte abgeschlossene Ergebnis bleibt bis dahin sichtbar.
+      </p>}
+      {current.monitoring && <MonitoringRound monitoring={current.monitoring} />}
       <div className="flex flex-wrap gap-2">
         {(["24h", "7d", "30d", "90d"] as const).map((key) => (
           <Button
@@ -372,7 +434,8 @@ export function UptimePage({
                   <TableCell className="whitespace-nowrap font-mono text-xs">
                     {ms(item.latency_ms)}
                   </TableCell>
-                  <TableCell className="text-xs">{item.error || "—"}</TableCell>
+                  <TableCell className="text-xs">{item.error || "—"}
+                    {item.monitoring && <details className="mt-2"><summary className="cursor-pointer text-primary-600">Prüfrunden ansehen</summary><div className="mt-3 min-w-64"><MonitoringRound monitoring={item.monitoring} /></div></details>}</TableCell>
                 </TableRow>
               ))}
             </TableBody>

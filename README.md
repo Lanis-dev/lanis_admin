@@ -51,3 +51,14 @@ only include recorded launches, without fabricated historical events.
 
 Run `npm test` for deployment trust-boundary and analytics regressions,
 `npm run lint` for type checking, and `npm run build` for the production build.
+
+## Parallel uptime checks
+
+The uptime view supports `lanis_api`'s two-account monitoring cycles and the
+four-account confirmation round. It shows both rounds, cycle-local account and
+school-group labels, reduced pool coverage, isolated failures, inconclusive
+results, and progress towards two healthy scheduled recovery cycles. Historical
+checks expose their stored rounds on demand; older backend records remain usable.
+Live phase banners distinguish an in-flight cycle from the last completed result.
+Manual checks return promptly while the backend continues the shared cycle, and
+this page polls every ten seconds. No monitor credentials are stored in the portal.
