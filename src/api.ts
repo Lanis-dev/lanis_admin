@@ -338,3 +338,10 @@ export function getSchoolDirectory(signal?: AbortSignal) {
 export function getSchoolProfile(id: string, signal?: AbortSignal) {
   return request<{ success: boolean; school: SchoolProfile }>(`/schools/${encodeURIComponent(id)}/data`, { signal })
 }
+
+export async function launchImpersonation(token: string, userId: string) {
+  return request<{ code: string; expires_in: number; session_seconds: number }>(
+    '/admin/impersonation/launch',
+    { method: 'POST', body: JSON.stringify({ user_id: userId }), cache: 'no-store' }, token,
+  )
+}

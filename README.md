@@ -51,3 +51,17 @@ only include recorded launches, without fabricated historical events.
 
 Run `npm test` for deployment trust-boundary and analytics regressions,
 `npm run lint` for type checking, and `npm run build` for the production build.
+
+## Read-only account preview
+
+The account detail page offers **Als Konto ansehen** when a saved session is
+available. It opens the regular LANIS UI in a separate, isolated tab, with a
+15-minute read-only session and a visible end control. Launches appear as
+**Kontovorschau gestartet** in the audit log. Popup blocking and backend errors
+are shown inline; no privileged service credentials are shipped to the browser.
+
+Requires the matching `lanis_api` private broker and `lanis_ui` changes. See the
+backend's `docs/impersonation.md` for Unix-socket deployment and restrictions.
+`VITE_LANIS_UI_URL` optionally overrides the production UI launch address (HTTPS;
+localhost HTTP is supported in development). Keep this configured to the trusted
+UI deployment; no address is accepted from the API or URL.

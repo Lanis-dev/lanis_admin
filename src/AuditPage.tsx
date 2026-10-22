@@ -11,6 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 const pageSize = 200
 const actionLabels: Record<string, string> = {
   admin_login: 'Admin-Anmeldung',
+  impersonation_start: 'Kontovorschau gestartet',
   admin_step_up: 'Sicherheitsbestätigung',
   credential_reveal: 'Passwort angezeigt',
   uptime_check: 'Uptime-Check',

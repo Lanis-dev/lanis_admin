@@ -4,6 +4,7 @@ import { latLngBounds } from 'leaflet'
 import { CircleMarker, MapContainer, Popup, TileLayer, useMap } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
 import {
+  ExternalLink,
   Activity,
   AlertCircle,
   ArrowLeft,
@@ -37,6 +38,7 @@ import {
   getSchoolMap,
   getSchools,
   getUserDetail,
+  launchImpersonation,
   getUsers,
   getUptime,
   login,
@@ -338,7 +340,47 @@ function SchoolDetailPage({ detail, loading, error, onBack, onUser }: { detail: 
   return <div className="space-y-6"><BackButton label="Zurück zu Schulen" onClick={onBack} /><div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start"><div><h1 className="mt-1 max-w-3xl text-2xl font-semibold tracking-tight text-surface-900 dark:text-surface-100">{school.name}</h1><p className="mt-1 text-sm text-surface-500">{school.location || 'Hessen'}{school.district ? ` · ${school.district}` : ''}</p></div><Badge variant="secondary">Schul-ID {school.school_id}</Badge></div><div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4"><Metric label="Konten" value={number(stats.known_users)} help="Erfolgreich eingeloggte Nutzer" icon={Users} /><Metric label="Aktiv in 7 Tagen" value={number(stats.active_users_7d)} help={`${number(stats.active_users_24h)} heute aktiv`} icon={Activity} tone="green" /><Metric label="Anmeldungen" value={number(stats.logins)} help={`${number(stats.sessions)} erfasste Sitzungen`} icon={CheckCircle2} tone="amber" /><Metric label="Aktivzeit" value={duration(stats.total_active_seconds)} help="Gesamte gemessene Aktivität" icon={CalendarDays} /></div><SchoolIdentity schoolId={school.school_id} /><SchoolLocationMap school={school} /><div className="grid gap-4 lg:grid-cols-2"><Card><CardHeader><CardTitle className="text-base">Schulprofil</CardTitle></CardHeader><CardContent className="space-y-4"><KeyValue label="Schulname" value={school.name} /><KeyValue label="Ort" value={school.location || 'Nicht hinterlegt'} /><KeyValue label="Schulbezirk" value={school.district || 'Nicht hinterlegt'} /><KeyValue label="Erstes Konto" value={date(stats.first_login, true)} /><KeyValue label="Letzte Aktivität" value={date(stats.last_activity, true)} />{osmUrl && <a className="inline-flex items-center gap-2 text-xs font-medium text-primary-700 hover:underline" href={osmUrl} target="_blank" rel="noreferrer"><Globe2 size={14} />Auf OpenStreetMap ansehen</a>}</CardContent></Card><Card><CardHeader><CardTitle className="text-base">Aktivität</CardTitle></CardHeader><CardContent className="space-y-4"><div><div className="mb-1.5 flex justify-between text-xs"><span className="text-surface-500">Aktiv in 7 Tagen</span><strong>{number(stats.active_users_7d)} / {number(stats.known_users)}</strong></div><div className="h-2 overflow-hidden rounded-full bg-surface-100"><div className="h-full rounded-full bg-primary-600" style={{ width: `${stats.known_users ? Math.min(100, (stats.active_users_7d / stats.known_users) * 100) : 0}%` }} /></div></div><div className="grid grid-cols-2 gap-4 border-t border-surface-100 pt-4 text-xs dark:border-surface-800"><KeyValue label="Aktiv heute" value={number(stats.active_users_24h)} /><KeyValue label="Aktiv (7 Tage)" value={number(stats.active_users_7d)} /><KeyValue label="Sitzungen" value={number(stats.sessions)} /><KeyValue label="Anmeldungen" value={number(stats.logins)} /></div></CardContent></Card></div><Card><CardHeader className="flex-row items-start justify-between space-y-0"><div><CardTitle className="text-base">Konten dieser Schule</CardTitle></div><Badge variant="secondary">{number(users.length)} Nutzer</Badge></CardHeader><CardContent className="p-0">{users.length ? <Table className="min-w-[590px]"><TableHeader><TableRow><TableHead>Konto</TableHead><TableHead>Status</TableHead><TableHead>Letzte Aktivität</TableHead><TableHead>Anmeldungen</TableHead><TableHead /></TableRow></TableHeader><TableBody>{users.map((user) => <TableRow key={user.user_id} className="cursor-pointer" onClick={() => onUser(user)} onKeyDown={(event) => { if (event.key === 'Enter') onUser(user) }} tabIndex={0}><TableCell><div className="flex items-center gap-3"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary-50 text-xs font-semibold text-primary-700">{(user.display_name || user.username).slice(0, 1).toUpperCase()}</span><span><strong className="block text-xs font-medium text-surface-800 dark:text-surface-200">{user.display_name || user.username}</strong><small className="mt-0.5 block font-mono text-[10px] text-surface-400">{user.username}</small></span></div></TableCell><TableCell><Badge variant={statusVariant(user.activity_state)}>{statusLabel(user.activity_state)}</Badge></TableCell><TableCell className="text-xs text-surface-500">{date(user.last_seen, true)}</TableCell><TableCell className="font-mono text-xs">{number(user.login_count)}</TableCell><TableCell><ChevronRight size={15} className="text-surface-400" /></TableCell></TableRow>)}</TableBody></Table> : <div className="p-10 text-center text-sm text-surface-500">Noch keine Nutzer für diese Schule.</div>}</CardContent></Card></div>
 }
 
-function UserDetailPage({ detail, loading, error, onBack }: { detail: UserDetail | null; loading: boolean; error: string; onBack: () => void; token?: string }) {
+function ImpersonationCard({ token, user, available }: { token?: string; user: AdminUser; available: boolean }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [opened, setOpened] = useState(false)
+  const launch = async () => {
+    if (!token || busy) return
+    // Open during the click gesture, before awaiting the server, to avoid popup blocking.
+    const tab = window.open('about:blank', '_blank')
+    if (!tab) { setError('Bitte erlaube Pop-ups für dieses Portal und versuche es erneut.'); return }
+    tab.opener = null
+    tab.document.title = 'LANIS · Kontovorschau'
+    tab.document.body.textContent = 'Kontovorschau wird vorbereitet …'
+    setBusy(true); setError(''); setOpened(false)
+    try {
+      const result = await launchImpersonation(token, user.user_id)
+      if (tab.closed) throw new Error('Der Vorschau-Tab wurde geschlossen. Bitte erneut öffnen.')
+      const url = new URL(import.meta.env.VITE_LANIS_UI_URL || 'https://lanis.arg-server.de')
+      if (url.protocol !== 'https:' && !(import.meta.env.DEV && url.hostname === 'localhost')) throw new Error('Die Vorschau-Adresse muss HTTPS verwenden.')
+      url.pathname = '/'; url.search = ''; url.hash = new URLSearchParams({ impersonate: result.code }).toString()
+      tab.location.replace(url.toString())
+      setOpened(true)
+    } catch (cause) {
+      tab.close()
+      setError(cause instanceof Error ? cause.message : 'Die Vorschau konnte nicht geöffnet werden.')
+    } finally { setBusy(false) }
+  }
+  return <Card className="border-primary-200 dark:border-primary-900">
+    <CardHeader><CardTitle className="text-base">LANIS aus Kontosicht</CardTitle><CardDescription>Die echte Oberfläche mit den Modulen, Einstellungen und Schuldaten dieses Kontos.</CardDescription></CardHeader>
+    <CardContent className="space-y-4">
+      <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
+        <div className="space-y-1 text-sm text-surface-500"><p><Badge variant="secondary">Nur lesen</Badge><span className="ml-2">15 Minuten · isolierter Tab</span></p><p>Änderungen und Aktionen mit Nebenwirkungen sind gesperrt. Jeder Start wird protokolliert.</p></div>
+        <Button disabled={!available || !token || busy} onClick={() => void launch()}><ExternalLink size={16} className="mr-2" />{busy ? 'Wird vorbereitet …' : 'Als Konto ansehen'}</Button>
+      </div>
+      {!available && <p className="text-sm text-surface-500">Keine gültige gespeicherte Sitzung. Das Konto muss sich zuerst erneut bei LANIS anmelden.</p>}
+      {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+      {opened && <p role="status" className="text-sm text-primary-600">Die Kontovorschau wurde in einem neuen Tab geöffnet.</p>}
+    </CardContent>
+  </Card>
+}
+
+function UserDetailPage({ detail, loading, error, onBack, token }: { detail: UserDetail | null; loading: boolean; error: string; onBack: () => void; token?: string }) {
   if (!detail) return <DetailPageState loading={loading} error={error} onBack={onBack} />
   const user = detail.user
   return (
@@ -364,6 +406,7 @@ function UserDetailPage({ detail, loading, error, onBack }: { detail: UserDetail
           {statusLabel(user.activity_state)}
         </Badge>
       </div>
+      <ImpersonationCard key={user.user_id} token={token} user={user} available={detail.credentials.available} />
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <Metric label="Anmeldungen" value={number(user.login_count)} help={`Erste: ${date(user.first_seen)}`} icon={CheckCircle2} tone="amber" />
         <Metric label="Sitzungen" value={number(user.session_count)} help="Erfasste Authentifizierungen" icon={Activity} tone="green" />
