@@ -43,11 +43,24 @@ const componentName = (name: string) =>
 const classifications: Record<UptimeMonitoring['classification'], string> = {
   healthy: 'Alle Prüfungen erfolgreich',
   transient: 'Kurzzeitiger Fehler · Nachprüfung erfolgreich',
-  isolated: 'Einzelnes Konto betroffen · kein allgemeiner Ausfall bestätigt',
+  isolated: 'Teilweise beeinträchtigt · einzelnes Testkonto betroffen',
   confirmed: 'Beeinträchtigung durch mehrere Konten bestätigt',
   inconclusive: 'Nachprüfung unvollständig · Status unbestätigt',
   recovering: 'Wiederherstellung wird bestätigt',
   insufficient_accounts: 'Mindestens zwei Monitor-Konten erforderlich',
+};
+
+const confidenceLabels = {
+  confirmed: 'Bestätigte Messung',
+  limited: 'Begrenzte Aussagekraft',
+  inconclusive: 'Unzureichende Evidenz',
+};
+const scopeLabels = {
+  account: 'Ein Testkonto',
+  school: 'Eine getestete Schule',
+  multiple_schools: 'Mehrere getestete Schulen',
+  sampled_accounts: 'Getestete Konten',
+  unknown: 'Umfang unbekannt',
 };
 
 function MonitoringRound({ monitoring }: { monitoring: UptimeMonitoring }) {
@@ -63,6 +76,19 @@ function MonitoringRound({ monitoring }: { monitoring: UptimeMonitoring }) {
         </Badge>
       </CardHeader>
       <CardContent className="space-y-4">
+        {(monitoring.confidence || monitoring.scope) && (
+          <dl className="grid gap-3 rounded-xl bg-surface-50 p-4 text-xs dark:bg-surface-800/50 sm:grid-cols-2">
+            {monitoring.confidence && <div><dt className="text-surface-500">Aussagekraft</dt><dd className="mt-1 font-medium">{confidenceLabels[monitoring.confidence]}</dd></div>}
+            {monitoring.scope && <div><dt className="text-surface-500">Beobachteter Umfang</dt><dd className="mt-1 font-medium">{scopeLabels[monitoring.scope]}</dd></div>}
+            {monitoring.completed_accounts !== undefined && <div><dt className="text-surface-500">Vollständige Prüfungen</dt><dd className="mt-1 font-medium">{monitoring.completed_accounts} / {monitoring.expected_accounts ?? monitoring.sampled_accounts}</dd></div>}
+            {monitoring.repeated_failures !== undefined && <div><dt className="text-surface-500">In beiden Runden fehlgeschlagen</dt><dd className="mt-1 font-medium">{monitoring.repeated_failures} {monitoring.repeated_failures === 1 ? 'Konto' : 'Konten'}</dd></div>}
+          </dl>
+        )}
+        {monitoring.classification === 'isolated' && (
+          <p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+            Der beobachtete Fehler zählt als teilweise Beeinträchtigung in der Uptime. Die Ursache kann beim Konto oder seiner Schule liegen; ein allgemeiner Ausfall ist damit nicht bestätigt.
+          </p>
+        )}
         {monitoring.reduced_coverage && (
           <p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
             Eingeschränkte Abdeckung: Für zwei neue Konten in der Nachprüfung werden mindestens vier unterschiedliche Konten benötigt.
@@ -375,6 +401,8 @@ export function UptimePage({
                     <Badge variant={item.resolved_at ? "secondary" : "warning"}>
                       {item.resolved_at ? "Behoben" : labels[item.status]}
                     </Badge>
+                    {item.confidence && <p className="mt-1 text-xs text-surface-500">{confidenceLabels[item.confidence]}</p>}
+                    {item.scope && <p className="mt-1 text-xs text-surface-500">{scopeLabels[item.scope]}</p>}
                   </TableCell>
                   <TableCell className="whitespace-nowrap font-mono text-xs">
                     {Math.ceil(

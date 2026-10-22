@@ -57,7 +57,12 @@ Run `npm test` for deployment trust-boundary and analytics regressions,
 The uptime view supports `lanis_api`'s two-account monitoring cycles and the
 four-account confirmation round. It shows both rounds, cycle-local account and
 school-group labels, reduced pool coverage, isolated failures, inconclusive
-results, and progress towards two healthy scheduled recovery cycles. Historical
+results, and progress towards two healthy scheduled recovery cycles. Availability
+is separate from confidence and observed scope: a single failing account shows
+partial impairment with limited confidence, counts in uptime, and opens an
+account-scoped incident. Missing evidence without a functional failure stays
+unknown. Current/historical rounds show completed versus expected probes and
+repeat failures; incident rows show confidence and scope. Historical
 checks expose their stored rounds on demand; older backend records remain usable.
 Live phase banners distinguish an in-flight cycle from the last completed result.
 Manual checks return promptly while the backend continues the shared cycle, and

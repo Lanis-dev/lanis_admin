@@ -136,6 +136,14 @@ export type UptimeMonitoring = {
   reduced_coverage: boolean
   classification: 'healthy' | 'transient' | 'isolated' | 'confirmed' | 'inconclusive' | 'recovering' | 'insufficient_accounts'
   recovery_streak: number
+  observed_status?: 'up' | 'degraded' | 'down' | 'unknown'
+  confidence?: 'confirmed' | 'limited' | 'inconclusive'
+  scope?: 'account' | 'school' | 'multiple_schools' | 'sampled_accounts' | 'unknown'
+  sampled_accounts?: number
+  completed_accounts?: number
+  expected_accounts?: number
+  failed_accounts?: number
+  repeated_failures?: number
   rounds: Array<{
     name: 'initial' | 'confirmation'
     results: Array<{
@@ -163,7 +171,7 @@ export type UptimeCheck = {
 
 export type UptimeFeature = {
   name: 'login' | 'modules'
-  status: 'up' | 'down' | 'unknown' | 'skipped' | 'not_configured'
+  status: 'up' | 'degraded' | 'down' | 'unknown' | 'skipped' | 'not_configured'
   is_available: boolean | null
   latency_ms: number | null
   error: string | null
@@ -181,6 +189,8 @@ export type UptimeDaily = {
 }
 
 export type UptimeIncident = {
+  confidence?: UptimeMonitoring['confidence']
+  scope?: UptimeMonitoring['scope']
   started_at: string
   resolved_at: string | null
   duration_seconds: number | null
