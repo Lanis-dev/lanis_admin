@@ -171,6 +171,7 @@ export function FeedbackPage({ token, onLogout }: { token: string; onLogout: () 
               </CardHeader>
               <CardContent className="space-y-5 pt-5">
                 <p className="whitespace-pre-wrap break-words text-sm leading-6 text-surface-700 dark:text-surface-300">{selectedReport.details}</p>
+                {selectedReport.support_context && <div className="mt-4 space-y-2 rounded-lg border p-3 text-xs dark:border-surface-700"><h3 className="font-semibold">Freiwillig angehängter technischer Kontext</h3><p className="break-all">Version: {selectedReport.support_context.release} · {selectedReport.support_context.page}</p>{selectedReport.support_context.request_ids.map(id => <p className="break-all font-mono" key={id}>{id}</p>)}<a className="text-primary-600 underline" href="#investigation">Anfragekennung untersuchen</a></div>}
                 <div className="grid gap-3 border-t border-surface-100 pt-4 text-xs dark:border-surface-800 sm:grid-cols-2">
                   <div><p className="font-medium text-surface-500">Eingereicht von</p><p className="mt-1 break-all font-mono text-surface-800 dark:text-surface-200">{selectedReport.submitter_user_id}</p></div>
                   <div><p className="font-medium text-surface-500">Seite</p><p className="mt-1 break-all font-mono text-surface-800 dark:text-surface-200">{selectedReport.page || 'Nicht angegeben'}</p></div>
