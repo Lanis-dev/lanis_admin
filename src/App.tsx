@@ -567,12 +567,12 @@ function Dashboard({ token, onLogout }: { token: string; onLogout: () => void })
           else setUptimeError(reason instanceof Error ? reason.message : 'Uptime-Daten konnten nicht aktualisiert werden.')
         }
       })
-    }, 60_000)
+    }, route.page === 'uptime' ? 10_000 : 60_000)
     return () => {
       cancelled = true
       window.clearInterval(timer)
     }
-  }, [token, onLogout])
+  }, [token, onLogout, route.page])
 
   async function checkUptime() {
     setUptimeChecking(true)

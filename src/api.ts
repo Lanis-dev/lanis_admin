@@ -132,20 +132,49 @@ export type FeedbackReport = {
   done_by: string | null
 }
 
+export type UptimeMonitoring = {
+  pool_source?: 'registered_users'
+  activity_window_days?: number
+  pool_size: number
+  reduced_coverage: boolean
+  classification: 'healthy' | 'transient' | 'isolated' | 'confirmed' | 'inconclusive' | 'recovering' | 'insufficient_accounts'
+  recovery_streak: number
+  observed_status?: 'up' | 'degraded' | 'down' | 'unknown'
+  confidence?: 'confirmed' | 'limited' | 'inconclusive'
+  scope?: 'account' | 'school' | 'multiple_schools' | 'sampled_accounts' | 'unknown'
+  sampled_accounts?: number
+  completed_accounts?: number
+  expected_accounts?: number
+  failed_accounts?: number
+  repeated_failures?: number
+  rounds: Array<{
+    name: 'initial' | 'confirmation'
+    results: Array<{
+      account: string
+      school_group?: number
+      status: 'up' | 'down' | 'degraded' | 'unknown'
+      latency_ms?: number | null
+      error?: string | null
+      features?: UptimeFeature[]
+    }>
+  }>
+}
+
 export type UptimeCheck = {
   checked_at: string
   url: string
-  status: 'up' | 'degraded' | 'down' | 'not_configured'
+  status: 'up' | 'degraded' | 'down' | 'unknown' | 'not_configured'
   is_available: boolean | null
   status_code: number | null
   latency_ms: number | null
   error: string | null
   features?: UptimeFeature[]
+  monitoring?: UptimeMonitoring
 }
 
 export type UptimeFeature = {
   name: 'login' | 'modules'
-  status: 'up' | 'down' | 'skipped' | 'not_configured'
+  status: 'up' | 'degraded' | 'down' | 'unknown' | 'skipped' | 'not_configured'
   is_available: boolean | null
   latency_ms: number | null
   error: string | null
@@ -163,6 +192,8 @@ export type UptimeDaily = {
 }
 
 export type UptimeIncident = {
+  confidence?: UptimeMonitoring['confidence']
+  scope?: UptimeMonitoring['scope']
   started_at: string
   resolved_at: string | null
   duration_seconds: number | null
@@ -189,7 +220,8 @@ export type UptimeStatus = {
   configured: boolean
   url: string
   generated_at: string
-  schedule: { interval_seconds: number; incident_interval_seconds: number; timeout_seconds: number }
+  schedule: { interval_seconds: number; incident_interval_seconds: number; timeout_seconds: number; pool_size?: number; parallel_accounts?: number; confirmation_accounts?: number; probe_deadline_seconds?: number }
+  active_cycle?: { phase: 'initial' | 'waiting' | 'confirmation' } | null
   alert_configured: boolean
   alert_deliveries: Array<{ created_at: string; transition: string; outcome: 'delivered' | 'failed'; error_code: string | null }>
   daily: UptimeDaily[]
@@ -202,6 +234,7 @@ export type UptimeStatus = {
     latency_ms: number | null
     error: string | null
     features?: UptimeFeature[]
+    monitoring?: UptimeMonitoring
   }
   summary: {
     period_days: number
