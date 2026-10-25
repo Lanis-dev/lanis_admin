@@ -125,6 +125,7 @@ export type FeedbackReport = {
   details: string
   page: string | null
   submitter_user_id: string
+  support_context?: { release: string; page: string; request_ids: string[] } | null
   created_at: string
   status: 'open' | 'done'
   done_at: string | null
@@ -370,4 +371,22 @@ export function getSchoolDirectory(signal?: AbortSignal) {
 
 export function getSchoolProfile(id: string, signal?: AbortSignal) {
   return request<{ success: boolean; school: SchoolProfile }>(`/schools/${encodeURIComponent(id)}/data`, { signal })
+}
+
+export type DiagnosticMetadata = { diagnostic_id: string; kind: string; created_at: number; expires_at: number }
+export type TechnicalRequest = { request_id: string; endpoint: string; method: string; status: number; duration_ms: number; created_at: number }
+export type Investigation = { user_id: string; account_ref: string; diagnostics: DiagnosticMetadata[]; recent_requests: TechnicalRequest[] }
+export type Diagnostic = { diagnostic_id: string; user_id: string; created_at: number; expires_at: number; details: { kind: string; message: string; stack?: string; request_id?: string } }
+export type AnalyticsQuality = { requests: number; server_failures: number; affected_accounts: number; diagnostics: number; linked_accounts: number; coverage: string; alerts: Array<{ kind: string; severity: string; message: string }> }
+export function investigateAccount(token: string, reference: string, signal?: AbortSignal) {
+  return request<Investigation>(`/admin/analytics/${reference.startsWith('la_') ? 'investigate' : 'users'}/${encodeURIComponent(reference)}`, { signal, cache: 'no-store' }, token)
+}
+export function readDiagnostic(token: string, reference: string, signal?: AbortSignal) {
+  return request<Diagnostic>(`/admin/analytics/diagnostics/${encodeURIComponent(reference)}`, { signal, cache: 'no-store' }, token)
+}
+export function readRequestDiagnostics(token: string, reference: string, signal?: AbortSignal) {
+  return request<{ diagnostics: Diagnostic[] }>(`/admin/analytics/requests/${encodeURIComponent(reference)}`, { signal, cache: 'no-store' }, token)
+}
+export function getAnalyticsQuality(token: string, signal?: AbortSignal) {
+  return request<AnalyticsQuality>('/admin/analytics/quality', { signal, cache: 'no-store' }, token)
 }
