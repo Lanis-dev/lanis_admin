@@ -132,6 +132,8 @@ export type FeedbackReport = {
 }
 
 export type UptimeMonitoring = {
+  pool_source?: 'registered_users'
+  activity_window_days?: number
   pool_size: number
   reduced_coverage: boolean
   classification: 'healthy' | 'transient' | 'isolated' | 'confirmed' | 'inconclusive' | 'recovering' | 'insufficient_accounts'

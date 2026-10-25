@@ -47,7 +47,7 @@ const classifications: Record<UptimeMonitoring['classification'], string> = {
   confirmed: 'Beeinträchtigung durch mehrere Konten bestätigt',
   inconclusive: 'Nachprüfung unvollständig · Status unbestätigt',
   recovering: 'Wiederherstellung wird bestätigt',
-  insufficient_accounts: 'Mindestens zwei Monitor-Konten erforderlich',
+  insufficient_accounts: 'Mindestens zwei berechtigte Nutzerkonten erforderlich',
 };
 
 const confidenceLabels = {
@@ -118,6 +118,7 @@ function MonitoringRound({ monitoring }: { monitoring: UptimeMonitoring }) {
             </div>
           </section>
         ))}
+        {monitoring.pool_source === 'registered_users' && <p className="text-xs text-surface-500">Zufällige Auswahl aus registrierten Konten mit abgeschlossenem Onboarding und Aktivität in den letzten {monitoring.activity_window_days ?? 30} Tagen. Prüfungen verlängern dieses Aktivitätsfenster nicht.</p>}
         <p className="text-xs text-surface-500">Kontonummern gelten nur für diesen Prüfzyklus. Bei einem Fehler werden dieselben zwei Konten und bis zu zwei weitere zufällig ausgewählte Konten geprüft.</p>
       </CardContent>
     </Card>
