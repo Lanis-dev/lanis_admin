@@ -55,7 +55,7 @@ Run `npm test` for deployment trust-boundary and analytics regressions,
 ## Parallel uptime checks
 
 The uptime view supports `lanis_api`'s two-account monitoring cycles and the
-four-account confirmation round. It shows both rounds, cycle-local account and
+four-account confirmation round. The pool consists of registered users with completed onboarding, real activity in the past 30 days, and usable stored credentials. It shows both rounds, cycle-local account and
 school-group labels, reduced pool coverage, isolated failures, inconclusive
 results, and progress towards two healthy scheduled recovery cycles. Availability
 is separate from confidence and observed scope: a single failing account shows
