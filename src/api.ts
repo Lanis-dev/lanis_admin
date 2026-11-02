@@ -390,3 +390,8 @@ export function readRequestDiagnostics(token: string, reference: string, signal?
 export function getAnalyticsQuality(token: string, signal?: AbortSignal) {
   return request<AnalyticsQuality>('/admin/analytics/quality', { signal, cache: 'no-store' }, token)
 }
+
+export type BetaRequest = { request_id: string; email: string; created_at: number; updated_at: number; approved_at: number | null; revision: string }
+export const getBetaRequests = (token: string) => request<{ requests: BetaRequest[] }>('/admin/android-beta', {}, token)
+export const approveBetaRequests = (token: string, requests: BetaRequest[]) => request('/admin/android-beta/approve', { method: 'POST', body: JSON.stringify({ requests: requests.map(({ request_id, revision }) => ({ request_id, revision })) }) }, token)
+export const exportBetaRequests = (token: string, existing_addresses: string[]) => request<{ csv: string }>('/admin/android-beta/export', { method: 'POST', body: JSON.stringify({ existing_addresses }) }, token)
