@@ -68,24 +68,7 @@ Live phase banners distinguish an in-flight cycle from the last completed result
 Manual checks return promptly while the backend continues the shared cycle, and
 this page polls every ten seconds. No monitor credentials are stored in the portal.
 
-## Android closed beta
-
-The Android-Beta page depends on [lanis_api #98](https://github.com/joan-code6/lanis_api/pull/98).
-Rollout order: backend, admin portal, public UI. Backend startup creates the registry;
-recruitment defaults to disabled. Follow the [activation and daily operator runbook](https://github.com/joan-code6/lanis_api/blob/feat/android-beta-signup/docs/android-closed-beta.md)
-before enabling `ANDROID_BETA_ENABLED` and verifying `ANDROID_BETA_JOIN_URL`.
-
-Add addresses to the CLOSED track in Play Console first, save, then confirm the
-corresponding requests here. Exporting never approves. CSV export requires an
-explicit check that all existing Play Console tester addresses were preserved;
-it unions these with all pending/approved registrations and emits UTF-8 without BOM.
-Changing an address invalidates a stale approval batch. Registration and approval
-are not evidence of Google opt-in, installation or continuous participation.
-
-Validation: `npm test`, `npm run build`, and after building,
-`CHROME_PATH=/path/to/chromium npm run test:beta:browser`. The browser test uses
-fixtures with the actual page at 390px/1440px and checks mobile layout, dark mode,
-export preservation gating, confirmation cancellation, approval and status filters.
-
-CI-skip markers prevent existing automatic Cloudflare PR preview deployment under
-the current no-deploy instruction. Local checks are recorded in the draft PR.
+Android closed-beta access is self-service through Google Groups. There is no
+operator signup queue, email export or manual approval in this portal. The public
+UI links users to the group/about page and then the explicit closed-test opt-in.
+See [the beta runbook](https://github.com/joan-code6/lanis_api/blob/feat/android-beta-signup/docs/android-closed-beta.md).
