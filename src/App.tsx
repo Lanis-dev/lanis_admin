@@ -183,7 +183,7 @@ function MobileNav() {
 
 function Logo() {
   const showMobileNav = typeof window !== 'undefined' && Boolean(window.sessionStorage.getItem(TOKEN_KEY))
-  return <><div className="flex items-center gap-2.5 text-surface-900 dark:text-white"><img src="/lanis-logo.png" alt="LANIS" className="h-9 w-9 rounded-xl" /><span><strong className="block text-sm tracking-[.14em]">LANIS</strong><small className="block text-[9px] text-surface-500">Admin Portal</small></span><span className="ml-auto"><ThemeToggle /></span></div>{showMobileNav && <MobileNav />}</>
+  return <><div className="flex items-center gap-2.5 text-surface-900 dark:text-white"><img src="/lanis-logo.png?v=hat-d" alt="LANIS" className="h-9 w-9 rounded-xl" /><span><strong className="block text-sm tracking-[.14em]">LANIS</strong><small className="block text-[9px] text-surface-500">Admin Portal</small></span><span className="ml-auto"><ThemeToggle /></span></div>{showMobileNav && <MobileNav />}</>
 }
 
 type LoginSchool = { id: string; name: string; location: string; district: string }
