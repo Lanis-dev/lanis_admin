@@ -156,6 +156,7 @@ export type UptimeMonitoring = {
       school_group?: number
       status: 'up' | 'down' | 'degraded' | 'unknown'
       latency_ms?: number | null
+      status_code?: number | null
       request_count?: number
       retry_after_seconds?: number
       error?: string | null

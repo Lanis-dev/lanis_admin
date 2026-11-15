@@ -95,14 +95,8 @@ function MonitoringRound({ monitoring }: { monitoring: UptimeMonitoring }) {
             Eingeschränkte Stichprobe: Die geprüften Konten decken nicht alle Schulen, Konten oder Netzwerke ab.
           </p>
         )}
-        {monitoring.classification === 'rate_limited' && (
-          <p role="status" className="rounded-lg bg-surface-100 p-3 text-sm text-surface-700 dark:bg-surface-800 dark:text-surface-200">
-            Weitere Prüfungen werden nach einer Wartezeit automatisch fortgesetzt. Unbekannte Messungen zählen weder als verfügbar noch als ausgefallen und bestätigen keine Wiederherstellung.
-            {monitoring.rate_limit_streak != null && <> Aufeinanderfolgende Anfragelimits: {monitoring.rate_limit_streak}.</>}
-          </p>
-        )}
         {monitoring.next_probe_at && (
-          <p className="text-xs text-surface-500">Nächste Prüfung frühestens: {timestamp(/(?:Z|[+-]\d{2}:\d{2})$/.test(monitoring.next_probe_at) ? monitoring.next_probe_at : `${monitoring.next_probe_at}Z`)}. Manuelle Prüfungen beachten dieselbe Wartezeit.</p>
+          <p className="text-xs text-surface-500">Nächste Prüfung: {timestamp(/(?:Z|[+-]\d{2}:\d{2})$/.test(monitoring.next_probe_at) ? monitoring.next_probe_at : `${monitoring.next_probe_at}Z`)}</p>
         )}
         {monitoring.classification === 'recovering' && (
           <p className="text-sm text-surface-500">{monitoring.recovery_streak} von 2 erfolgreichen regulären Prüfrunden. Der Vorfall bleibt bis zur Bestätigung offen.</p>
@@ -122,7 +116,7 @@ function MonitoringRound({ monitoring }: { monitoring: UptimeMonitoring }) {
                   <p className="mt-2 text-xs text-surface-500">
                     {(result.features || []).map((feature) => `${componentName(feature.name)}: ${labels[feature.status]}`).join(' · ') || 'Kein vollständiges Ergebnis'}
                   </p>
-                  <p className="mt-2 break-all font-mono text-xs text-surface-500">{result.school_group ? `Schulgruppe ${result.school_group} · ` : ''}{ms(result.latency_ms)}{result.error ? ` · ${result.error}` : ''}{result.request_count == null ? '' : ` · ${result.request_count} Anfragen`}</p>
+                  <p className="mt-2 break-all font-mono text-xs text-surface-500">{result.school_group ? `Schulgruppe ${result.school_group} · ` : ''}{ms(result.latency_ms)}{result.error ? ` · ${result.error}` : ''}{result.status_code ? ` · HTTP ${result.status_code}` : ''}{result.request_count == null ? '' : ` · ${result.request_count} Anfragen`}</p>
                 </div>
               ))}
             </div>
@@ -220,10 +214,12 @@ export function UptimePage({
               status: current.status,
               latency: current.latency_ms,
               error: current.error,
+              status_code: current.status_code,
             },
             ...(current.features || []).map((feature) => ({
               ...feature,
               name: feature.name === 'modules' ? 'Modulübersicht' : componentName(feature.name),
+              status_code: null,
               latency: feature.latency_ms,
             })),
           ].map((service) => (
@@ -235,7 +231,7 @@ export function UptimePage({
                 <p className="font-medium">{service.name}</p>
                 {service.error && (
                   <p className={`mt-1 break-all font-mono text-xs ${service.status === 'down' || service.status === 'degraded' ? 'text-red-600' : 'text-surface-500'}`}>
-                    {service.error}
+                    {service.error}{service.status_code ? ` (HTTP ${service.status_code})` : ''}
                   </p>
                 )}
               </div>
@@ -259,7 +255,6 @@ export function UptimePage({
         {uptime.schedule.interval_seconds}s · {uptime.schedule.confirmation_delay_seconds == null ? 'Einmalige Nachprüfung bei funktionalen Fehlern' : `Nachprüfung nach ${uptime.schedule.confirmation_delay_seconds}s mit denselben Konten`}
         {uptime.schedule.request_budget_per_account != null && <> · Maximal {uptime.schedule.request_budget_per_account} Anfragen je Konto, einschließlich Weiterleitungen</>}
       </p>
-      <p className="text-xs text-surface-500">Geprüft werden Anmeldung und Modulübersicht, keine einzelnen Moduloperationen.</p>
       {uptime.active_cycle && <p role="status" className="rounded-xl border border-primary-200 bg-primary-50 p-4 text-sm text-primary-800 dark:border-primary-800 dark:bg-primary-950/30 dark:text-primary-200">
         {uptime.active_cycle.phase === 'initial' ? (uptime.schedule.parallel_accounts === 1 ? 'Konten werden nacheinander geprüft.' : 'Konten werden geprüft.') : uptime.active_cycle.phase === 'waiting' ? 'Funktionaler Fehler erkannt. Die Nachprüfung folgt nach einer Wartezeit.' : 'Die einmalige Nachprüfung läuft.'}
         {' '}Das letzte abgeschlossene Ergebnis bleibt bis dahin sichtbar.

@@ -24,7 +24,7 @@ function fixture(): UptimeStatus {
     alert_configured: false, alert_deliveries: [], daily: [],
     summary_windows: {} as UptimeStatus['summary_windows'],
     current: { checked_at: '2026-11-15T12:00:00Z', status: 'unknown', is_available: null,
-      status_code: null, latency_ms: 1, error: 'rate_limited', features: [], monitoring: {
+      status_code: 429, latency_ms: 1, error: 'rate_limited', features: [], monitoring: {
         pool_size: 6, reduced_coverage: false, classification: 'rate_limited', recovery_streak: 0,
         rate_limit_streak: 2, next_probe_at: '2026-11-15T12:20:00', rounds: [],
       } },
@@ -39,8 +39,8 @@ const render = (uptime: UptimeStatus) => renderToStaticMarkup(
 test('throttling diagnostics show persisted retry time and the actual probe limits', () => {
   const markup = render(fixture());
   assert.match(markup, /Anfragelimit am gemeinsamen Serverzugang/);
-  assert.match(markup, /Nächste Prüfung frühestens/);
-  assert.match(markup, /Manuelle Prüfungen beachten dieselbe Wartezeit/);
+  assert.match(markup, /Nächste Prüfung/);
+  assert.match(markup, /HTTP 429/);
   assert.match(markup, /Nachprüfung nach 60s mit denselben Konten/);
   assert.match(markup, /Maximal 12 Anfragen je Konto/);
   assert.doesNotMatch(markup, /Nachprüfung nach 15 Sekunden|Nachprüfung nach 15s|vier unterschiedliche|parallel geprüft/);
@@ -52,7 +52,7 @@ test('older responses do not acquire invented retry timestamps or confirmation d
   delete data.schedule.request_budget_per_account;
   data.current.monitoring = undefined;
   const markup = render(data);
-  assert.doesNotMatch(markup, /Nächste Prüfung frühestens|Nachprüfung nach 60s|Maximal 12/);
+  assert.doesNotMatch(markup, /Nächste Prüfung|Nachprüfung nach 60s|Maximal 12/);
 });
 
 test('active cycles describe sequential probes without claiming four-account expansion', () => {
