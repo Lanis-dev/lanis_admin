@@ -42,6 +42,7 @@ const componentName = (name: string) =>
 
 const classifications: Record<UptimeMonitoring['classification'], string> = {
   healthy: 'Alle Prüfungen erfolgreich',
+  rate_limited: 'Anfragelimit am gemeinsamen Serverzugang · Messung unbekannt',
   transient: 'Kurzzeitiger Fehler · Nachprüfung erfolgreich',
   isolated: 'Teilweise beeinträchtigt · einzelnes Testkonto betroffen',
   confirmed: 'Beeinträchtigung durch mehrere Konten bestätigt',
@@ -68,7 +69,7 @@ function MonitoringRound({ monitoring }: { monitoring: UptimeMonitoring }) {
     <Card>
       <CardHeader className="gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <CardTitle className="text-base">Parallele Kontoprüfung</CardTitle>
+          <CardTitle className="text-base">Kontoprüfung</CardTitle>
           <p className="mt-2 text-sm text-surface-500">{classifications[monitoring.classification]}</p>
         </div>
         <Badge variant={monitoring.reduced_coverage ? 'warning' : 'secondary'}>
@@ -86,13 +87,22 @@ function MonitoringRound({ monitoring }: { monitoring: UptimeMonitoring }) {
         )}
         {monitoring.classification === 'isolated' && (
           <p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
-            Der beobachtete Fehler zählt als teilweise Beeinträchtigung in der Uptime. Die Ursache kann beim Konto oder seiner Schule liegen; ein allgemeiner Ausfall ist damit nicht bestätigt.
+            Der Fehler betrifft ein einzelnes Testkonto und zählt nicht als allgemeine Beeinträchtigung der Verfügbarkeit. Die Ursache kann beim Konto oder seiner Schule liegen.
           </p>
         )}
         {monitoring.reduced_coverage && (
           <p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
-            Eingeschränkte Abdeckung: Für zwei neue Konten in der Nachprüfung werden mindestens vier unterschiedliche Konten benötigt.
+            Eingeschränkte Stichprobe: Die geprüften Konten decken nicht alle Schulen, Konten oder Netzwerke ab.
           </p>
+        )}
+        {monitoring.classification === 'rate_limited' && (
+          <p role="status" className="rounded-lg bg-surface-100 p-3 text-sm text-surface-700 dark:bg-surface-800 dark:text-surface-200">
+            Weitere Prüfungen werden nach einer Wartezeit automatisch fortgesetzt. Unbekannte Messungen zählen weder als verfügbar noch als ausgefallen und bestätigen keine Wiederherstellung.
+            {monitoring.rate_limit_streak != null && <> Aufeinanderfolgende Anfragelimits: {monitoring.rate_limit_streak}.</>}
+          </p>
+        )}
+        {monitoring.next_probe_at && (
+          <p className="text-xs text-surface-500">Nächste Prüfung frühestens: {timestamp(/(?:Z|[+-]\d{2}:\d{2})$/.test(monitoring.next_probe_at) ? monitoring.next_probe_at : `${monitoring.next_probe_at}Z`)}. Manuelle Prüfungen beachten dieselbe Wartezeit.</p>
         )}
         {monitoring.classification === 'recovering' && (
           <p className="text-sm text-surface-500">{monitoring.recovery_streak} von 2 erfolgreichen regulären Prüfrunden. Der Vorfall bleibt bis zur Bestätigung offen.</p>
@@ -100,7 +110,7 @@ function MonitoringRound({ monitoring }: { monitoring: UptimeMonitoring }) {
         {monitoring.rounds.map((round) => (
           <section key={round.name} aria-label={round.name === 'initial' ? 'Erste Prüfrunde' : 'Nachprüfung'}>
             <h3 className="mb-2 text-xs font-medium text-surface-500">
-              {round.name === 'initial' ? '01 · Erste Prüfrunde' : '02 · Nachprüfung nach 15 Sekunden'} · {round.results.length} parallel
+              {round.name === 'initial' ? '01 · Erste Prüfrunde' : '02 · Nachprüfung'} · {round.results.length} Konten
             </h3>
             <div className="grid gap-2 sm:grid-cols-2">
               {round.results.map((result) => (
@@ -112,14 +122,14 @@ function MonitoringRound({ monitoring }: { monitoring: UptimeMonitoring }) {
                   <p className="mt-2 text-xs text-surface-500">
                     {(result.features || []).map((feature) => `${componentName(feature.name)}: ${labels[feature.status]}`).join(' · ') || 'Kein vollständiges Ergebnis'}
                   </p>
-                  <p className="mt-2 break-all font-mono text-xs text-surface-500">{result.school_group ? `Schulgruppe ${result.school_group} · ` : ''}{ms(result.latency_ms)}{result.error ? ` · ${result.error}` : ''}</p>
+                  <p className="mt-2 break-all font-mono text-xs text-surface-500">{result.school_group ? `Schulgruppe ${result.school_group} · ` : ''}{ms(result.latency_ms)}{result.error ? ` · ${result.error}` : ''}{result.request_count == null ? '' : ` · ${result.request_count} Anfragen`}</p>
                 </div>
               ))}
             </div>
           </section>
         ))}
         {monitoring.pool_source === 'registered_users' && <p className="text-xs text-surface-500">Zufällige Auswahl aus registrierten Konten mit abgeschlossenem Onboarding und Aktivität in den letzten {monitoring.activity_window_days ?? 30} Tagen. Prüfungen verlängern dieses Aktivitätsfenster nicht.</p>}
-        <p className="text-xs text-surface-500">Kontonummern gelten nur für diesen Prüfzyklus. Bei einem Fehler werden dieselben zwei Konten und bis zu zwei weitere zufällig ausgewählte Konten geprüft.</p>
+        <p className="text-xs text-surface-500">Kontonummern gelten nur für diesen Prüfzyklus. Alle Konten nutzen denselben Serverzugang und sind keine unabhängigen Netzwerkstandorte.</p>
       </CardContent>
     </Card>
   );
@@ -213,7 +223,7 @@ export function UptimePage({
             },
             ...(current.features || []).map((feature) => ({
               ...feature,
-              name: componentName(feature.name),
+              name: feature.name === 'modules' ? 'Modulübersicht' : componentName(feature.name),
               latency: feature.latency_ms,
             })),
           ].map((service) => (
@@ -224,7 +234,7 @@ export function UptimePage({
               <div>
                 <p className="font-medium">{service.name}</p>
                 {service.error && (
-                  <p className="mt-1 break-all font-mono text-xs text-red-600">
+                  <p className={`mt-1 break-all font-mono text-xs ${service.status === 'down' || service.status === 'degraded' ? 'text-red-600' : 'text-surface-500'}`}>
                     {service.error}
                   </p>
                 )}
@@ -246,10 +256,12 @@ export function UptimePage({
       </Card>
       <p className="text-xs text-surface-500">
         {timestamp(current.checked_at)} · Intervall{" "}
-        {uptime.schedule.interval_seconds}s · Nachprüfung nach 15s bei Fehlern
+        {uptime.schedule.interval_seconds}s · {uptime.schedule.confirmation_delay_seconds == null ? 'Einmalige Nachprüfung bei funktionalen Fehlern' : `Nachprüfung nach ${uptime.schedule.confirmation_delay_seconds}s mit denselben Konten`}
+        {uptime.schedule.request_budget_per_account != null && <> · Maximal {uptime.schedule.request_budget_per_account} Anfragen je Konto, einschließlich Weiterleitungen</>}
       </p>
+      <p className="text-xs text-surface-500">Geprüft werden Anmeldung und Modulübersicht, keine einzelnen Moduloperationen.</p>
       {uptime.active_cycle && <p role="status" className="rounded-xl border border-primary-200 bg-primary-50 p-4 text-sm text-primary-800 dark:border-primary-800 dark:bg-primary-950/30 dark:text-primary-200">
-        {uptime.active_cycle.phase === 'initial' ? 'Zwei Konten werden parallel geprüft.' : uptime.active_cycle.phase === 'waiting' ? 'Fehler erkannt. Die Nachprüfung startet nach 15 Sekunden.' : 'Nachprüfung läuft: dieselben zwei Konten und bis zu zwei neue Konten.'}
+        {uptime.active_cycle.phase === 'initial' ? (uptime.schedule.parallel_accounts === 1 ? 'Konten werden nacheinander geprüft.' : 'Konten werden geprüft.') : uptime.active_cycle.phase === 'waiting' ? 'Funktionaler Fehler erkannt. Die Nachprüfung folgt nach einer Wartezeit.' : 'Die einmalige Nachprüfung läuft.'}
         {' '}Das letzte abgeschlossene Ergebnis bleibt bis dahin sichtbar.
       </p>}
       {current.monitoring && <MonitoringRound monitoring={current.monitoring} />}
