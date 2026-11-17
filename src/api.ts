@@ -137,8 +137,10 @@ export type UptimeMonitoring = {
   activity_window_days?: number
   pool_size: number
   reduced_coverage: boolean
-  classification: 'healthy' | 'transient' | 'isolated' | 'confirmed' | 'inconclusive' | 'recovering' | 'insufficient_accounts'
+  classification: 'healthy' | 'transient' | 'isolated' | 'confirmed' | 'inconclusive' | 'recovering' | 'insufficient_accounts' | 'rate_limited'
   recovery_streak: number
+  next_probe_at?: string
+  rate_limit_streak?: number
   observed_status?: 'up' | 'degraded' | 'down' | 'unknown'
   confidence?: 'confirmed' | 'limited' | 'inconclusive'
   scope?: 'account' | 'school' | 'multiple_schools' | 'sampled_accounts' | 'unknown'
@@ -154,6 +156,9 @@ export type UptimeMonitoring = {
       school_group?: number
       status: 'up' | 'down' | 'degraded' | 'unknown'
       latency_ms?: number | null
+      status_code?: number | null
+      request_count?: number
+      retry_after_seconds?: number
       error?: string | null
       features?: UptimeFeature[]
     }>
@@ -220,7 +225,7 @@ export type UptimeStatus = {
   configured: boolean
   url: string
   generated_at: string
-  schedule: { interval_seconds: number; incident_interval_seconds: number; timeout_seconds: number; pool_size?: number; parallel_accounts?: number; confirmation_accounts?: number; probe_deadline_seconds?: number }
+  schedule: { interval_seconds: number; incident_interval_seconds: number; timeout_seconds: number; pool_size?: number; parallel_accounts?: number; confirmation_accounts?: number; confirmation_delay_seconds?: number; request_budget_per_account?: number; probe_deadline_seconds?: number }
   active_cycle?: { phase: 'initial' | 'waiting' | 'confirmation' } | null
   alert_configured: boolean
   alert_deliveries: Array<{ created_at: string; transition: string; outcome: 'delivered' | 'failed'; error_code: string | null }>
