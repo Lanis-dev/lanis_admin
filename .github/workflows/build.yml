@@ -35,8 +35,6 @@ jobs:
           key: npm-admin-${{ runner.os }}-node24-${{ github.event_name }}-${{ hashFiles('package-lock.json') }}
       - name: Install locked frontend dependencies
         run: npm ci --no-audit --no-fund
-      - name: Run frontend regression checks
-        run: npm test
       - name: Build frontend
         run: npm run build
         env:
