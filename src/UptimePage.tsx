@@ -122,8 +122,6 @@ function MonitoringRound({ monitoring }: { monitoring: UptimeMonitoring }) {
             </div>
           </section>
         ))}
-        {monitoring.pool_source === 'registered_users' && <p className="text-xs text-surface-500">Zufällige Auswahl aus registrierten Konten mit abgeschlossenem Onboarding und Aktivität in den letzten {monitoring.activity_window_days ?? 30} Tagen. Prüfungen verlängern dieses Aktivitätsfenster nicht.</p>}
-        <p className="text-xs text-surface-500">Kontonummern gelten nur für diesen Prüfzyklus. Alle Konten nutzen denselben Serverzugang und sind keine unabhängigen Netzwerkstandorte.</p>
       </CardContent>
     </Card>
   );
@@ -250,15 +248,6 @@ export function UptimePage({
           ))}
         </CardContent>
       </Card>
-      <p className="text-xs text-surface-500">
-        {timestamp(current.checked_at)} · Intervall{" "}
-        {uptime.schedule.interval_seconds}s · {uptime.schedule.confirmation_delay_seconds == null ? 'Einmalige Nachprüfung bei funktionalen Fehlern' : `Nachprüfung nach ${uptime.schedule.confirmation_delay_seconds}s mit denselben Konten`}
-        {uptime.schedule.request_budget_per_account != null && <> · Maximal {uptime.schedule.request_budget_per_account} Anfragen je Konto, einschließlich Weiterleitungen</>}
-      </p>
-      {uptime.active_cycle && <p role="status" className="rounded-xl border border-primary-200 bg-primary-50 p-4 text-sm text-primary-800 dark:border-primary-800 dark:bg-primary-950/30 dark:text-primary-200">
-        {uptime.active_cycle.phase === 'initial' ? (uptime.schedule.parallel_accounts === 1 ? 'Konten werden nacheinander geprüft.' : 'Konten werden geprüft.') : uptime.active_cycle.phase === 'waiting' ? 'Funktionaler Fehler erkannt. Die Nachprüfung folgt nach einer Wartezeit.' : 'Die einmalige Nachprüfung läuft.'}
-        {' '}Das letzte abgeschlossene Ergebnis bleibt bis dahin sichtbar.
-      </p>}
       {current.monitoring && <MonitoringRound monitoring={current.monitoring} />}
       <div className="flex flex-wrap gap-2">
         {(["24h", "7d", "30d", "90d"] as const).map((key) => (
