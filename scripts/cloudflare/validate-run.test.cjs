@@ -1,7 +1,7 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const {selectTarget} = require('./validate-run.cjs');
-const repo = 'joan-code6/lanis_admin';
+const repo = 'Lanis-dev/lanis_admin';
 const sha = 'a'.repeat(40);
 const run = {repository: {full_name: repo}, head_repository: {full_name: repo},
   path: '.github/workflows/build.yml', conclusion: 'success', head_sha: sha,
