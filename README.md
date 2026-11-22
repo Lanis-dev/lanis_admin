@@ -67,12 +67,3 @@ checks expose their stored rounds on demand; older backend records remain usable
 Live phase banners distinguish an in-flight cycle from the last completed result.
 Manual checks return promptly while the backend continues the shared cycle, and
 this page polls every ten seconds. No monitor credentials are stored in the portal.
-
-## API hostname rollout
-
-Production builds use `https://api.lanis.arg-server.de`. Before merging this
-change, complete the lanis_api `docs/api-domain-migration.md` rollout and verify
-DNS, TLS, admin authentication and image loading. The content security policy
-allows both the new and legacy API hosts during migration. Existing OAuth/MCP
-connections retain their legacy issuer. To roll back, revert the URL settings
-and rebuild; keep the legacy backend route active throughout.
