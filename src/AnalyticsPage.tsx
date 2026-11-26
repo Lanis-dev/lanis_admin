@@ -145,7 +145,7 @@ function Heatmap({ analytics }: { analytics: Analytics }) {
 }
 
 function GrowthChart({ analytics }: { analytics: Analytics }) {
-  const [metric, setMetric] = useState<TrendMetric>("new_users");
+  const [metric, setMetric] = useState<TrendMetric>("logins");
   const [selected, setSelected] = useState("");
   const [table, setTable] = useState(false);
   const points = trendRows(analytics);
@@ -428,8 +428,135 @@ function Anomalies({ analytics }: { analytics: Analytics }) {
   );
 }
 
-function NewUserJourney({ journey }: { journey: NonNullable<Analytics["new_user_journey"]> }) {
-  const dates = [...journey.days].reverse();
+type Journey = NonNullable<Analytics["new_user_journey"]>;
+
+function NewUserChart({ dates }: { dates: Journey["days"] }) {
+  const [mode, setMode] = useState<"volume" | "rates">("volume");
+  const [selected, setSelected] = useState("");
+  const current = dates.find((row) => row.day === selected) ?? dates.at(-1);
+  const maximum = Math.max(1, ...dates.map((row) => row.new_users));
+  const volume = mode === "volume";
+  const top = volume ? maximum : 100;
+  const scale = [top, top / 2, 0];
+  return (
+    <section className="min-w-0 space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold">Neue Konten im Zeitverlauf</h3>
+        <Select aria-label="Diagrammansicht" value={mode} onChange={(event) => setMode(event.target.value as typeof mode)}>
+          <option value="volume">Anzahl</option>
+          <option value="rates">Quoten</option>
+        </Select>
+      </div>
+      <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-surface-500">
+        {[["bg-primary-500", "Wieder aktiv"],
+          [volume ? "bg-surface-300 dark:bg-surface-700" : "bg-violet-500",
+            volume ? "Ohne Rückkehr" : "Modul gestartet"],
+          ["bg-amber-400", "Beobachtung läuft"]].map(([color, label]) => (
+          <span key={label} className="inline-flex items-center gap-1.5">
+            <span className={`size-2.5 rounded-sm ${color}`} />{label}
+          </span>
+        ))}
+      </div>
+      <div className="flex gap-2" aria-hidden="true">
+        <div className="flex h-40 shrink-0 flex-col justify-between text-right font-mono text-[10px] text-surface-500">
+          {scale.map((tick) => <span key={tick}>{volume ? tick.toLocaleString("de-DE") : `${tick}%`}</span>)}
+        </div>
+        <div className="min-w-0 flex-1 overflow-x-auto">
+          <div style={{ minWidth: dates.length * 6 }}>
+            <div className="relative flex h-40 items-end gap-px border-y border-surface-200 dark:border-surface-800">
+              <div className="pointer-events-none absolute inset-x-0 top-1/2 border-t border-surface-200 dark:border-surface-800" />
+              {dates.map((row) => {
+                const pending = row.new_users - row.eligible;
+                const height = (value: number) => `${value / maximum * 100}%`;
+                const share = (value: number) => `${row.eligible ? value / row.eligible * 100 : 0}%`;
+                return (
+                  <div key={row.day} onPointerEnter={() => setSelected(row.day)} onClick={() => setSelected(row.day)}
+                    className={`relative flex h-full min-w-0 flex-1 justify-center ${current?.day === row.day ? "bg-primary-100/60 dark:bg-primary-900/30" : ""}`}>
+                    {volume ? (
+                      <div className="flex h-full w-full max-w-8 flex-col-reverse">
+                        <div className="bg-primary-500" style={{ height: height(row.returned) }} />
+                        <div className="bg-surface-300 dark:bg-surface-700" style={{ height: height(row.eligible - row.returned) }} />
+                        <div className="bg-amber-400" style={{ height: height(pending) }} />
+                      </div>
+                    ) : (
+                      <div className="flex h-full w-full max-w-8 items-end gap-px">
+                        <div className="flex-1 bg-primary-500" style={{ height: share(row.returned) }} />
+                        <div className="flex-1 bg-violet-500" style={{ height: share(row.opened_module) }} />
+                        {pending > 0 && <span className="absolute inset-x-0 bottom-0 h-1 bg-amber-400" />}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            <div className="mt-1 flex justify-between text-[10px] text-surface-500">
+              <span>{day(dates[0].day)}</span><span>{day(dates.at(-1)!.day)}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-2 rounded-lg bg-surface-50 p-2 text-xs dark:bg-surface-900">
+        <Select aria-label="Datum für Tagesdetails" value={current?.day ?? ""} onChange={(event) => setSelected(event.target.value)}>
+          {dates.map((row) => <option key={row.day}>{row.day}</option>)}
+        </Select>
+        {current && <span>
+          <strong>{number(current.new_users)} neu</strong>
+          {current.eligible > 0
+            ? ` · ${current.returned} / ${current.eligible} zurück · ${current.opened_module} / ${current.eligible} mit Modulstart`
+            : current.new_users > 0 && " · Beobachtung läuft"}
+        </span>}
+      </div>
+    </section>
+  );
+}
+
+function WeekComparison({ dates }: { dates: Journey["days"] }) {
+  // The latest eight dates include today and seven cohorts still under observation.
+  const recent = dates.slice(-15, -8);
+  const previous = dates.slice(-22, -15);
+  if (recent.length !== 7 || previous.length !== 7) return null;
+  const windows = [previous, recent].map((week) => ({
+    label: `${day(week[0].day)} – ${day(week[6].day)}`,
+    eligible: week.reduce((sum, row) => sum + row.eligible, 0),
+    returned: week.reduce((sum, row) => sum + row.returned, 0),
+    opened_module: week.reduce((sum, row) => sum + row.opened_module, 0),
+  }));
+  return (
+    <section className="space-y-3">
+      <h3 className="text-sm font-semibold">Die letzten zwei vollständig beobachteten Anmeldewochen</h3>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {([["returned", "Wieder aktiv"], ["opened_module", "Modul gestartet"]] as const).map(([metric, label]) => (
+          <div key={metric} className="space-y-2 rounded-lg border border-surface-200 p-3 dark:border-surface-800">
+            <p className="text-xs font-medium">{label}</p>
+            {windows.map((window, index) => {
+              const rate = window.eligible ? 100 * window[metric] / window.eligible : null;
+              return (
+                <div key={window.label} className="grid grid-cols-[auto_minmax(24px,1fr)_auto] items-center gap-2 text-xs">
+                  <span className="text-surface-500">{window.label}</span>
+                  <div aria-hidden="true" className="h-2 overflow-hidden rounded bg-surface-100 dark:bg-surface-800">
+                    <div className={`h-full rounded ${index ? "bg-primary-500" : "bg-surface-400"}`} style={{ width: `${rate ?? 0}%` }} />
+                  </div>
+                  <span className="text-right font-mono">
+                    {percentage(rate)}
+                    {window.eligible > 0 && (
+                      <span className="block text-[10px] text-surface-500">{window[metric]} / {window.eligible}</span>
+                    )}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function NewUserJourney({ journey, analytics }: { journey: Journey; analytics: Analytics }) {
+  const outcomes = new Map(journey.days.map((row) => [row.day, row]));
+  const dates = trendRows(analytics).map(({ day }) =>
+    outcomes.get(day) ?? { day, new_users: 0, eligible: 0, returned: 0, opened_module: 0 },
+  );
   const totals = dates.reduce(
     (sum, row) => ({
       eligible: sum.eligible + row.eligible,
@@ -442,7 +569,17 @@ function NewUserJourney({ journey }: { journey: NonNullable<Analytics["new_user_
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-base">Neue Konten · Erste Woche</CardTitle>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <CardTitle className="text-base">Neue Konten · Erste Woche</CardTitle>
+          <Button variant="outline" size="sm" disabled={!journey.days.length}
+            onClick={() => downloadCsv(`lanis-neue-konten-${analytics.range_days}d.csv`, dates.map((row) => ({
+              ...row,
+              returned: row.eligible ? row.returned : null,
+              opened_module: row.eligible ? row.opened_module : null,
+            })))}>
+            CSV
+          </Button>
+        </div>
         <CardDescription>
           Rückkehr an mindestens einem der Tage 1 bis 7 nach der ersten Anmeldung.
           Erfasste Modulstarts zählen ab Tag 0. Die Quoten berücksichtigen Konten, für die Tag 7 vollständig vergangen ist (UTC).
@@ -468,39 +605,8 @@ function NewUserJourney({ journey }: { journey: NonNullable<Analytics["new_user_
           ))}
         </div>
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-          <section className="min-w-0">
-            <h3 className="mb-2 text-sm font-semibold">Erstanmeldungen pro Tag</h3>
-            {dates.length ? (
-              <div className="max-h-72 overflow-auto" tabIndex={0} role="region" aria-label="Erstanmeldungen pro Tag">
-                <table className="w-full whitespace-nowrap text-left text-xs [&_th]:p-2 [&_td]:p-2">
-                  <thead className="text-surface-500">
-                    <tr>
-                      <th scope="col">Datum (UTC)</th>
-                      <th scope="col" className="text-right">Neu</th>
-                      <th scope="col" className="text-right">Zurück</th>
-                      <th scope="col" className="text-right">Modul genutzt</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {dates.map((row) => (
-                      <tr key={row.day} className="border-t border-surface-200 dark:border-surface-800">
-                        <td><time dateTime={row.day}>{row.day}</time></td>
-                        <td className="text-right tabular-nums">{number(row.new_users)}</td>
-                        {row.eligible ? (
-                          <>
-                            <td className="text-right tabular-nums">{number(row.returned)} / {number(row.eligible)}</td>
-                            <td className="text-right tabular-nums">{number(row.opened_module)} / {number(row.eligible)}</td>
-                          </>
-                        ) : (
-                          <td colSpan={2} className="text-right text-surface-500">Beobachtung läuft</td>
-                        )}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : <p className="text-sm text-surface-500">Keine neuen Konten im Zeitraum.</p>}
-          </section>
+          {journey.days.length ? <NewUserChart dates={dates} />
+            : <p className="text-sm text-surface-500">Keine neuen Konten im Zeitraum.</p>}
           <section className="min-w-0">
             <h3 className="mb-2 text-sm font-semibold">Module in der ersten Woche</h3>
             {journey.modules.length ? (
@@ -509,7 +615,7 @@ function NewUserJourney({ journey }: { journey: NonNullable<Analytics["new_user_
                   <li key={module.module}>
                     <div className="mb-1 flex flex-wrap justify-between gap-x-2 text-xs">
                       <span className="break-all font-medium">{module.module}</span>
-                      <span className="text-surface-500">{number(module.unique_users)} Konten · {number(module.launches)} Starts</span>
+                      <span className="text-surface-500">{percentage(module.unique_users / totals.eligible * 100)} · {number(module.unique_users)} Konten · {number(module.launches)} Starts</span>
                     </div>
                     <div aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-surface-200 dark:bg-surface-800">
                       <div className="h-full rounded-full bg-primary-500"
@@ -521,6 +627,7 @@ function NewUserJourney({ journey }: { journey: NonNullable<Analytics["new_user_
             ) : <p className="text-sm text-surface-500">Keine Modulstarts in vollständig beobachteten Wochen erfasst.</p>}
           </section>
         </div>
+        {journey.days.length > 0 && <WeekComparison dates={dates} />}
       </CardContent>
     </Card>
   );
@@ -561,15 +668,14 @@ function Retention({ analytics }: { analytics: Analytics }) {
                     <td className="px-3 py-3 text-right font-mono text-surface-500">
                       {number(cohort.new_users)}
                     </td>
-                    <td className="px-3 py-3 text-right font-mono">
-                      {percentage(cohort.retention_1d)}
-                    </td>
-                    <td className="px-3 py-3 text-right font-mono">
-                      {percentage(cohort.retention_7d)}
-                    </td>
-                    <td className="px-5 py-3 text-right font-mono">
-                      {percentage(cohort.retention_30d)}
-                    </td>
+                    {[cohort.retention_1d, cohort.retention_7d, cohort.retention_30d].map((rate, index) => (
+                      <td key={index} className="px-2 py-1 text-center font-mono">
+                        <span className="relative isolate block overflow-hidden rounded px-1 py-2 text-surface-900 dark:text-surface-100">
+                          {rate !== null && <span aria-hidden="true" className="absolute inset-y-0 left-0 -z-10 bg-primary-500/25" style={{ width: `${rate}%` }} />}
+                          {percentage(rate)}
+                        </span>
+                      </td>
+                    ))}
                   </tr>
                 ))}
               </tbody>
@@ -679,7 +785,7 @@ export function AnalyticsPage({
         ))}
       </div>
       {analytics.new_user_journey && (
-        <NewUserJourney journey={analytics.new_user_journey} />
+        <NewUserJourney journey={analytics.new_user_journey} analytics={analytics} />
       )}
       <Retention analytics={analytics} />
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1.25fr)_minmax(340px,.75fr)]">
