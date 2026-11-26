@@ -477,7 +477,7 @@ function NewUserChart({ dates }: { dates: Journey["days"] }) {
         {current && <span>
           <strong>{number(current.new_users)} neu</strong>
           {current.eligible > 0
-            ? ` · ${current.returned} / ${current.eligible} zurück · ${current.opened_module} / ${current.eligible} mit Modulstart`
+            ? ` · ${current.returned} / ${current.eligible} zurück (${percentage(100 * current.returned / current.eligible)}) · ${current.opened_module} / ${current.eligible} mit Modulstart (${percentage(100 * current.opened_module / current.eligible)})`
             : current.new_users > 0 && " · Beobachtung läuft"}
         </span>}
       </div>
@@ -529,7 +529,7 @@ function WeekComparison({ dates }: { dates: Journey["days"] }) {
 
 function NewUserJourney({ journey, analytics }: { journey: Journey; analytics: Analytics }) {
   const outcomes = new Map(journey.days.map((row) => [row.day, row]));
-  const dates = trendRows(analytics).map(({ day }) =>
+  const dates = analytics.login_series.map(({ day }) =>
     outcomes.get(day) ?? { day, new_users: 0, eligible: 0, returned: 0, opened_module: 0 },
   );
   const totals = dates.reduce(
