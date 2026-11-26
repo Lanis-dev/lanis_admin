@@ -106,6 +106,10 @@ export type Analytics = {
   heatmap: Array<{ weekday: number; hour: number; events: number; unique_users: number }>
   module_usage: Array<{ module: string; launches: number; unique_users: number }>
   anomalies: Array<{ day: string; metric: string; value: number; baseline: number; direction: 'spike' | 'drop'; severity: 'medium' | 'high' }>
+  new_user_journey?: {
+    days: Array<{ day: string; new_users: number; eligible: number; returned: number; opened_module: number }>
+    modules: Array<{ module: string; unique_users: number; launches: number }>
+  }
   retention: Array<{ cohort: string; new_users: number; retention_1d: number | null; retention_7d: number | null; retention_30d: number | null }>
   definitions: { heatmap: string; modules: string; anomalies: string; retention: string }
 }

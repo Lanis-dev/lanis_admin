@@ -34,6 +34,7 @@ function percentage(value: number | null) {
 
 function day(value: string) {
   return new Intl.DateTimeFormat("de-DE", {
+    timeZone: "UTC",
     day: "2-digit",
     month: "short",
   }).format(new Date(value));
@@ -144,7 +145,7 @@ function Heatmap({ analytics }: { analytics: Analytics }) {
 }
 
 function GrowthChart({ analytics }: { analytics: Analytics }) {
-  const [metric, setMetric] = useState<TrendMetric>("logins");
+  const [metric, setMetric] = useState<TrendMetric>("new_users");
   const [selected, setSelected] = useState("");
   const [table, setTable] = useState(false);
   const points = trendRows(analytics);
@@ -427,14 +428,113 @@ function Anomalies({ analytics }: { analytics: Analytics }) {
   );
 }
 
+function NewUserJourney({ journey }: { journey: NonNullable<Analytics["new_user_journey"]> }) {
+  const dates = [...journey.days].reverse();
+  const totals = dates.reduce(
+    (sum, row) => ({
+      eligible: sum.eligible + row.eligible,
+      returned: sum.returned + row.returned,
+      opened: sum.opened + row.opened_module,
+    }),
+    { eligible: 0, returned: 0, opened: 0 },
+  );
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base">Neue Konten · Erste Woche</CardTitle>
+        <CardDescription>
+          Rückkehr an mindestens einem der Tage 1 bis 7 nach der ersten Anmeldung.
+          Erfasste Modulstarts zählen ab Tag 0. Die Quoten berücksichtigen Konten, für die Tag 7 vollständig vergangen ist (UTC).
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-5">
+        <div className="grid gap-3 sm:grid-cols-2">
+          {([
+            ["Wieder aktiv", totals.returned],
+            ["Mindestens ein Modul gestartet", totals.opened],
+          ] as const).map(([label, count]) => (
+            <div key={label} className="rounded-lg border border-surface-200 p-3 dark:border-surface-800">
+              <p className="text-sm text-surface-500">{label}</p>
+              <p className="mt-1 font-mono text-2xl">
+                {percentage(totals.eligible ? count / totals.eligible * 100 : null)}
+              </p>
+              <p className="text-xs text-surface-500">
+                {totals.eligible
+                  ? `${number(count)} von ${number(totals.eligible)} Konten`
+                  : "Keine vollständig beobachtete erste Woche"}
+              </p>
+            </div>
+          ))}
+        </div>
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+          <section className="min-w-0">
+            <h3 className="mb-2 text-sm font-semibold">Erstanmeldungen pro Tag</h3>
+            {dates.length ? (
+              <div className="max-h-72 overflow-auto" tabIndex={0} role="region" aria-label="Erstanmeldungen pro Tag">
+                <table className="w-full whitespace-nowrap text-left text-xs [&_th]:p-2 [&_td]:p-2">
+                  <thead className="text-surface-500">
+                    <tr>
+                      <th scope="col">Datum (UTC)</th>
+                      <th scope="col" className="text-right">Neu</th>
+                      <th scope="col" className="text-right">Zurück</th>
+                      <th scope="col" className="text-right">Modul genutzt</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {dates.map((row) => (
+                      <tr key={row.day} className="border-t border-surface-200 dark:border-surface-800">
+                        <td><time dateTime={row.day}>{row.day}</time></td>
+                        <td className="text-right tabular-nums">{number(row.new_users)}</td>
+                        {row.eligible ? (
+                          <>
+                            <td className="text-right tabular-nums">{number(row.returned)} / {number(row.eligible)}</td>
+                            <td className="text-right tabular-nums">{number(row.opened_module)} / {number(row.eligible)}</td>
+                          </>
+                        ) : (
+                          <td colSpan={2} className="text-right text-surface-500">Beobachtung läuft</td>
+                        )}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : <p className="text-sm text-surface-500">Keine neuen Konten im Zeitraum.</p>}
+          </section>
+          <section className="min-w-0">
+            <h3 className="mb-2 text-sm font-semibold">Module in der ersten Woche</h3>
+            {journey.modules.length ? (
+              <ul className="max-h-72 space-y-3 overflow-auto">
+                {journey.modules.map((module) => (
+                  <li key={module.module}>
+                    <div className="mb-1 flex flex-wrap justify-between gap-x-2 text-xs">
+                      <span className="break-all font-medium">{module.module}</span>
+                      <span className="text-surface-500">{number(module.unique_users)} Konten · {number(module.launches)} Starts</span>
+                    </div>
+                    <div aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-surface-200 dark:bg-surface-800">
+                      <div className="h-full rounded-full bg-primary-500"
+                        style={{ width: `${module.unique_users / totals.eligible * 100}%` }} />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : <p className="text-sm text-surface-500">Keine Modulstarts in vollständig beobachteten Wochen erfasst.</p>}
+          </section>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
 function Retention({ analytics }: { analytics: Analytics }) {
   return (
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">
           <Users size={17} className="text-primary-600" />
-          Retention · Kohorten
+          Rückkehr nach Erstnutzungswoche
         </CardTitle>
+        <CardDescription>{analytics.definitions.retention}</CardDescription>
       </CardHeader>
       <CardContent className="p-0">
         {analytics.retention.length ? (
@@ -578,15 +678,16 @@ export function AnalyticsPage({
           </Card>
         ))}
       </div>
+      {analytics.new_user_journey && (
+        <NewUserJourney journey={analytics.new_user_journey} />
+      )}
+      <Retention analytics={analytics} />
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1.25fr)_minmax(340px,.75fr)]">
         <GrowthChart analytics={analytics} />
         <ModuleUsage analytics={analytics} />
       </div>
       <Heatmap analytics={analytics} />
-      <div className="grid gap-4 xl:grid-cols-2">
-        <Anomalies analytics={analytics} />
-        <Retention analytics={analytics} />
-      </div>
+      <Anomalies analytics={analytics} />
     </div>
   );
 }
