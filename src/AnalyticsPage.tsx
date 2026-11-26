@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { trendRows, downloadCsv, type TrendMetric } from "./analytics-data";
+import { trendRows, type TrendMetric } from "./analytics-data";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
@@ -17,7 +17,6 @@ import { Badge } from "@/components/ui/badge";
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
@@ -162,24 +161,9 @@ function GrowthChart({ analytics }: { analytics: Analytics }) {
       <CardHeader className="gap-3">
         <div className="flex items-center justify-between">
           <CardTitle className="text-base">Verlauf · UTC</CardTitle>
-          <div className="flex gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setTable(!table)}
-            >
-              {table ? "Diagramm" : "Tabelle"}
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() =>
-                downloadCsv(`lanis-trends-${analytics.range_days}d.csv`, points)
-              }
-            >
-              CSV
-            </Button>
-          </div>
+          <Button variant="outline" size="sm" onClick={() => setTable(!table)}>
+            {table ? "Diagramm" : "Tabelle"}
+          </Button>
         </div>
         <Select
           aria-label="Metrik"
@@ -220,7 +204,7 @@ function GrowthChart({ analytics }: { analytics: Analytics }) {
                         "active_schools",
                       ] as const
                     ).map((key) => (
-                      <td key={key} className="p-2 font-mono">
+                      <td key={key} className="p-2 tabular-nums">
                         {number(point[key])}
                       </td>
                     ))}
@@ -272,7 +256,7 @@ function GrowthChart({ analytics }: { analytics: Analytics }) {
                 {Object.entries(labels).map(([key, label]) => (
                   <span key={key}>
                     {label}:{" "}
-                    <b className="font-mono">
+                    <b className="tabular-nums">
                       {number(current[key as TrendMetric])}
                     </b>
                   </span>
@@ -303,16 +287,7 @@ function ModuleUsage({ analytics }: { analytics: Analytics }) {
   return (
     <Card>
       <CardHeader className="gap-3">
-        <div className="flex items-center justify-between">
-          <CardTitle className="text-base">Module</CardTitle>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => downloadCsv("lanis-modules.csv", modules)}
-          >
-            CSV
-          </Button>
-        </div>
+        <CardTitle className="text-base">Module</CardTitle>
         <Input
           aria-label="Modul suchen"
           placeholder="Modul suchen …"
@@ -343,13 +318,13 @@ function ModuleUsage({ analytics }: { analytics: Analytics }) {
               {modules.map((row) => (
                 <tr key={row.module} className="border-t">
                   <td className="p-3 font-medium">{row.module}</td>
-                  <td className="p-3 text-right font-mono">
+                  <td className="p-3 text-right tabular-nums">
                     {number(row.launches)}
                   </td>
-                  <td className="p-3 text-right font-mono">
+                  <td className="p-3 text-right tabular-nums">
                     {number(row.unique_users)}
                   </td>
-                  <td className="p-3 text-right font-mono">
+                  <td className="p-3 text-right tabular-nums">
                     {percentage(total ? (row.launches / total) * 100 : 0)}
                   </td>
                 </tr>
@@ -441,7 +416,7 @@ function NewUserChart({ dates }: { dates: Journey["days"] }) {
   return (
     <section className="min-w-0 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold">Neue Konten im Zeitverlauf</h3>
+        <h3 className="text-sm font-semibold">Pro Tag</h3>
         <Select aria-label="Diagrammansicht" value={mode} onChange={(event) => setMode(event.target.value as typeof mode)}>
           <option value="volume">Anzahl</option>
           <option value="rates">Quoten</option>
@@ -458,7 +433,7 @@ function NewUserChart({ dates }: { dates: Journey["days"] }) {
         ))}
       </div>
       <div className="flex gap-2" aria-hidden="true">
-        <div className="flex h-40 shrink-0 flex-col justify-between text-right font-mono text-[10px] text-surface-500">
+        <div className="flex h-40 shrink-0 flex-col justify-between text-right tabular-nums text-[10px] text-surface-500">
           {scale.map((tick) => <span key={tick}>{volume ? tick.toLocaleString("de-DE") : `${tick}%`}</span>)}
         </div>
         <div className="min-w-0 flex-1 overflow-x-auto">
@@ -523,7 +498,7 @@ function WeekComparison({ dates }: { dates: Journey["days"] }) {
   }));
   return (
     <section className="space-y-3">
-      <h3 className="text-sm font-semibold">Die letzten zwei vollständig beobachteten Anmeldewochen</h3>
+      <h3 className="text-sm font-semibold" title="Letzte zwei vollständig beobachtete Anmeldewochen">Wochenvergleich</h3>
       <div className="grid gap-3 sm:grid-cols-2">
         {([["returned", "Wieder aktiv"], ["opened_module", "Modul gestartet"]] as const).map(([metric, label]) => (
           <div key={metric} className="space-y-2 rounded-lg border border-surface-200 p-3 dark:border-surface-800">
@@ -536,7 +511,7 @@ function WeekComparison({ dates }: { dates: Journey["days"] }) {
                   <div aria-hidden="true" className="h-2 overflow-hidden rounded bg-surface-100 dark:bg-surface-800">
                     <div className={`h-full rounded ${index ? "bg-primary-500" : "bg-surface-400"}`} style={{ width: `${rate ?? 0}%` }} />
                   </div>
-                  <span className="text-right font-mono">
+                  <span className="text-right tabular-nums">
                     {percentage(rate)}
                     {window.eligible > 0 && (
                       <span className="block text-[10px] text-surface-500">{window[metric]} / {window.eligible}</span>
@@ -569,37 +544,23 @@ function NewUserJourney({ journey, analytics }: { journey: Journey; analytics: A
   return (
     <Card>
       <CardHeader>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <CardTitle className="text-base">Neue Konten · Erste Woche</CardTitle>
-          <Button variant="outline" size="sm" disabled={!journey.days.length}
-            onClick={() => downloadCsv(`lanis-neue-konten-${analytics.range_days}d.csv`, dates.map((row) => ({
-              ...row,
-              returned: row.eligible ? row.returned : null,
-              opened_module: row.eligible ? row.opened_module : null,
-            })))}>
-            CSV
-          </Button>
-        </div>
-        <CardDescription>
-          Rückkehr an mindestens einem der Tage 1 bis 7 nach der ersten Anmeldung.
-          Erfasste Modulstarts zählen ab Tag 0. Die Quoten berücksichtigen Konten, für die Tag 7 vollständig vergangen ist (UTC).
-        </CardDescription>
+        <CardTitle className="text-base">Neue Konten · Erste Woche</CardTitle>
       </CardHeader>
       <CardContent className="space-y-5">
         <div className="grid gap-3 sm:grid-cols-2">
           {([
-            ["Wieder aktiv", totals.returned],
-            ["Mindestens ein Modul gestartet", totals.opened],
+            ["Rückkehr (Tag 1–7)", totals.returned],
+            ["Modulstart (Tag 0–7)", totals.opened],
           ] as const).map(([label, count]) => (
             <div key={label} className="rounded-lg border border-surface-200 p-3 dark:border-surface-800">
               <p className="text-sm text-surface-500">{label}</p>
-              <p className="mt-1 font-mono text-2xl">
+              <p className="mt-1 text-2xl font-semibold tabular-nums">
                 {percentage(totals.eligible ? count / totals.eligible * 100 : null)}
               </p>
               <p className="text-xs text-surface-500">
                 {totals.eligible
                   ? `${number(count)} von ${number(totals.eligible)} Konten`
-                  : "Keine vollständig beobachtete erste Woche"}
+                  : "Beobachtung läuft"}
               </p>
             </div>
           ))}
@@ -608,7 +569,7 @@ function NewUserJourney({ journey, analytics }: { journey: Journey; analytics: A
           {journey.days.length ? <NewUserChart dates={dates} />
             : <p className="text-sm text-surface-500">Keine neuen Konten im Zeitraum.</p>}
           <section className="min-w-0">
-            <h3 className="mb-2 text-sm font-semibold">Module in der ersten Woche</h3>
+            <h3 className="mb-2 text-sm font-semibold">Beliebteste Module</h3>
             {journey.modules.length ? (
               <ul className="max-h-72 space-y-3 overflow-auto">
                 {journey.modules.map((module) => (
@@ -624,7 +585,7 @@ function NewUserJourney({ journey, analytics }: { journey: Journey; analytics: A
                   </li>
                 ))}
               </ul>
-            ) : <p className="text-sm text-surface-500">Keine Modulstarts in vollständig beobachteten Wochen erfasst.</p>}
+            ) : <p className="text-sm text-surface-500">Keine Modulstarts erfasst.</p>}
           </section>
         </div>
         {journey.days.length > 0 && <WeekComparison dates={dates} />}
@@ -637,11 +598,10 @@ function Retention({ analytics }: { analytics: Analytics }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="flex items-center gap-2 text-base">
+        <CardTitle className="flex items-center gap-2 text-base" title={analytics.definitions.retention}>
           <Users size={17} className="text-primary-600" />
           Rückkehr nach Erstnutzungswoche
         </CardTitle>
-        <CardDescription>{analytics.definitions.retention}</CardDescription>
       </CardHeader>
       <CardContent className="p-0">
         {analytics.retention.length ? (
@@ -665,11 +625,11 @@ function Retention({ analytics }: { analytics: Analytics }) {
                     <td className="px-5 py-3 font-medium text-surface-700 dark:text-surface-200">
                       {day(cohort.cohort)}
                     </td>
-                    <td className="px-3 py-3 text-right font-mono text-surface-500">
+                    <td className="px-3 py-3 text-right tabular-nums text-surface-500">
                       {number(cohort.new_users)}
                     </td>
                     {[cohort.retention_1d, cohort.retention_7d, cohort.retention_30d].map((rate, index) => (
-                      <td key={index} className="px-2 py-1 text-center font-mono">
+                      <td key={index} className="px-2 py-1 text-center tabular-nums">
                         <span className="relative isolate block overflow-hidden rounded px-1 py-2 text-surface-900 dark:text-surface-100">
                           {rate !== null && <span aria-hidden="true" className="absolute inset-y-0 left-0 -z-10 bg-primary-500/25" style={{ width: `${rate}%` }} />}
                           {percentage(rate)}
@@ -767,17 +727,13 @@ export function AnalyticsPage({
           {error}
         </p>
       )}
-      <p className="text-xs text-surface-500">
-        {loading
-          ? "Laden …"
-          : `${rows[0]?.day || "—"} – ${rows.at(-1)?.day || "—"} · UTC · ${new Date(analytics.generated_at).toLocaleString("de-DE")}`}
-      </p>
+      {loading && <p role="status" className="text-xs text-surface-500">Laden …</p>}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {totals.map(([label, value]) => (
           <Card key={label}>
             <CardContent className="p-4">
               <p className="text-xs text-surface-500">{label}</p>
-              <p className="mt-2 font-mono text-2xl">
+              <p className="mt-2 text-2xl font-semibold tabular-nums">
                 {value.toLocaleString("de-DE", { maximumFractionDigits: 1 })}
               </p>
             </CardContent>
